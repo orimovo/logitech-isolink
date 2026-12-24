@@ -16,6 +16,8 @@ If you see **Offline**, make sure the desktop app is running and press **Retry**
 
 ## Keys
 
+The 0.1.1 build also lets you assign **Recent**, **My devices** and **Quick grab** directly to individual keys. Each opens one page and Exit returns to the calling profile. The separate **Add file** key opens a My devices draft for review. Use a contact's Add file key to address a draft to that person instead.
+
 Use the two hardware arrows for Home, Recent, My devices and Quick grab. The same views are available from Home. **Back** returns to the previous view and **Exit** closes the folder.
 
 - **Home** shows three recent contacts. Press a portrait to open their chat and show their controls. A floating chat opens when available. Otherwise Isolink opens the conversation in its main window. A blue count shows unread messages and a green dot means reachable.

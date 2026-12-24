@@ -23,6 +23,8 @@ internal static class Keypad
     public static readonly Button Blank = new(new("blank", ""));
     public static readonly Button Exit = new(new("exit", "Exit"), "exit");
     public static readonly Button Locked = new(new("lock", "Access"));
+    public static readonly Button DeviceDrop = new(new("add", "Add file"), "compose.open",
+        new {target = "myDevices", source = "drop", showChat = true});
 
     public static Button Status(int index, string status) => index switch
     {
@@ -78,7 +80,7 @@ internal static class Keypad
                 {
                     1 => Device("chat", "Timeline", "timeline"),
                     2 => Device("linked", "Linked", "linked"),
-                    3 => Compose("add", "Add file", "drop"),
+                    3 => Has("compose") ? DeviceDrop : Locked,
                     4 => Compose("clip", "Clipboard", "clipboard"),
                     5 => Compose("capture", "Capture", "capture"),
                     6 => Device("files", "Files", "files"),

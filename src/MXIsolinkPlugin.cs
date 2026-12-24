@@ -18,17 +18,41 @@ public sealed class MXIsolinkApplication : ClientApplication
     public override ClientApplicationStatus GetApplicationStatus() => ClientApplicationStatus.Unknown;
 }
 
-public sealed class Isolink : PluginDynamicFolder
+public sealed class Isolink : IsolinkFolder
 {
-    private const int Count = Keypad.PageCount * Keypad.PageSize;
-    private static readonly string[] Keys = Enumerable.Range(0, Count)
-        .Select(i => i.ToString(CultureInfo.InvariantCulture)).ToArray();
+    public Isolink() : base(Page.Home, "Isolink", "app") { }
+}
+
+public sealed class Recent : IsolinkFolder
+{
+    public Recent() : base(Page.Recent, "Recent", "people") { }
+}
+
+public sealed class MyDevices : IsolinkFolder
+{
+    public MyDevices() : base(Page.Devices, "My devices", "devices") { }
+}
+
+public sealed class QuickGrab : IsolinkFolder
+{
+    public QuickGrab() : base(Page.Grab, "Quick grab", "grab") { }
+}
+
+public abstract class IsolinkFolder : PluginDynamicFolder
+{
+    private readonly int first;
+    private readonly string[] keys;
+    private readonly Tile cover;
     private Session? active;
     private readonly HashSet<int> held = [];
 
-    public Isolink()
+    private protected IsolinkFolder(Page page, string title, string icon)
     {
-        DisplayName = "Isolink";
+        first = (int)page * Keypad.PageSize;
+        int count = (page == Page.Home ? Keypad.PageCount : 1) * Keypad.PageSize;
+        keys = Enumerable.Range(first, count).Select(i => i.ToString(CultureInfo.InvariantCulture)).ToArray();
+        cover = new(icon, title);
+        DisplayName = title;
         GroupName = "Isolink";
         // Older services read the legacy property before asking for a device.
 #pragma warning disable CS0618
@@ -36,12 +60,12 @@ public sealed class Isolink : PluginDynamicFolder
 #pragma warning restore CS0618
     }
 
-    // Give the service four complete pages. It owns both physical arrows.
+    // The full folder offers four pages. Direct shortcuts open one page.
     public override PluginDynamicFolderNavigation GetNavigationArea(DeviceType device)
         => PluginDynamicFolderNavigation.EncoderArea;
 
     public override IEnumerable<string> GetButtonPressActionNames(DeviceType device)
-        => Keys.Select(key => CreateCommandName(key));
+        => keys.Select(key => CreateCommandName(key));
 
     public override bool Activate()
     {
@@ -71,7 +95,7 @@ public sealed class Isolink : PluginDynamicFolder
     {
         try
         {
-            foreach (var key in Keys) CommandImageChanged(key);
+            foreach (var key in keys) CommandImageChanged(key);
         }
         catch (ObjectDisposedException) { /* The service has unloaded the folder. */ }
     }
@@ -95,10 +119,11 @@ public sealed class Isolink : PluginDynamicFolder
             Volatile.Read(ref active)?.Press(index, () => Activate());
     }
 
-    private static bool Parse(string name, out int key)
-        => int.TryParse(name, NumberStyles.None, CultureInfo.InvariantCulture, out key) && key is >= 0 and < Count;
+    private bool Parse(string name, out int key)
+        => int.TryParse(name, NumberStyles.None, CultureInfo.InvariantCulture, out key) &&
+            key >= first && key < first + keys.Length;
 
-    public override BitmapImage GetButtonImage(PluginImageSize size) => KeyArt.Draw(new("app", "Isolink"), size);
+    public override BitmapImage GetButtonImage(PluginImageSize size) => KeyArt.Draw(cover, size);
 
     public override BitmapImage GetCommandImage(string parameter, PluginImageSize size)
     {
