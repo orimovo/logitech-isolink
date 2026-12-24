@@ -1,0 +1,6 @@
+bin/
+obj/
+.tools/
+dist/
+build/
+.DS_Store

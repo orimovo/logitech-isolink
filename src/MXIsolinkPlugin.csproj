@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <AssemblyName>MXIsolinkPlugin</AssemblyName>
+    <RootNamespace>Loupedeck.MXIsolinkPlugin</RootNamespace>
+    <Version>0.1.0</Version>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <!-- The plugin service provides the runtime assembly. -->
+  <ItemGroup>
+    <PackageDownload Include="LogiPluginApi" Version="[6.4.2.3567]" />
+    <Reference Include="PluginApi" HintPath="$(NuGetPackageRoot)/logipluginapi/6.4.2.3567/lib/net10.0/PluginApi.dll" Private="false" />
+    <EmbeddedResource Include="keys/*.png"/>
+    <InternalsVisibleTo Include="MXIsolink.Tests" />
+  </ItemGroup>
+</Project>
