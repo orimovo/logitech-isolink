@@ -80,7 +80,6 @@ Icon("clip", "Clipboard", purple, paste);
 Icon("paste", "Clipboard", purple, paste, folder: true);
 Icon("devices", "My devices", cyan, "M10 16H4q-2 0-2-2V5q0-2 2-2h13q2 0 2 2v1M8 16v4M5 20h5 M15 9h5q2 0 2 2v9q0 1.5-2 1.5h-5q-1.5 0-1.5-1.5v-9q0-2 1.5-2Z M17.6 18.4h.3", folder: true);
 Icon("error", "Try again", coral, "M12 3 2 21h20ZM12 10v4M12 17v.1");
-Icon("exit", "Exit", blue, "M10 3H5q-2 0-2 2v14q0 2 2 2h5M10 12h12M16 6l6 6-6 6");
 Icon("files", "Files", blue, "M2 6q0-2 2-2h5l3 3h8q2 0 2 2v9q0 2-2 2H4q-2 0-2-2ZM2 11h20");
 Icon("grab", "Quick grab", mint, "M3 15V5q0-2 2-2h11q2 0 2 2v2M8 9h12q2 0 2 2v8q0 2-2 2H8q-2 0-2-2v-8q0-2 2-2ZM7 19l5-5 3 3 2-2 4 4M17.5 12.4h.1", folder: true);
 Icon("linked", "Linked", cyan, "M9 9L13 5A5 5 0 1 1 20 12L17 15 M15 15L11 19A5 5 0 1 1 4 12L7 9 M8 16L16 8");

@@ -1,6 +1,10 @@
 namespace Loupedeck.MXIsolinkPlugin;
 
-internal record Chat(string Handle, string Name, int Unread, bool Online, bool Pinned, bool Muted, byte[]? Avatar);
+internal record Chat(string Handle, string Name, int Unread, bool Online, bool Pinned, bool Muted, byte[]? Avatar,
+    bool Active = false, bool AvatarStyled = false, string? AvatarVersion = null)
+{
+    public Tile Portrait => new("person", Name, Avatar, Unread, Online, Active: Active, AvatarStyled: AvatarStyled);
+}
 internal record Photo(string Id, long SentAt, byte[]? Thumbnail);
 internal record Snapshot(IReadOnlySet<string> Grants, Chat[] Chats, Photo[] Photos,
     IReadOnlyDictionary<string, Photo?> LastSent, string? ActiveFilter = null);
@@ -12,9 +16,9 @@ internal record View(Page Page, string? Chat = null, View? Parent = null);
 
 // A button holds the same opaque handle as its picture. Never resolve a
 // delayed press by position in a freshly reordered list.
-internal record Button(Tile Face, string Method = "", object? Args = null, View? Next = null)
+internal record Button(Tile Face, string Method = "", object? Args = null, View? Next = null, bool Collapse = false)
 {
-    public bool SameTarget(Button other) => Method == other.Method && Equals(Args, other.Args) && Next == other.Next;
+    public bool SameTarget(Button other) => Method == other.Method && Equals(Args, other.Args) && Next == other.Next && Collapse == other.Collapse;
 }
 
 internal static class Keypad
@@ -23,7 +27,8 @@ internal static class Keypad
     public const int PageCount = 4;
     public static View Root(int page) => new((Page)page);
     public static readonly Button Blank = new(new("blank", ""));
-    public static readonly Button Exit = new(new("exit", "Exit"), "exit");
+    public static readonly Tile BackFace = new("back", "Back");
+    public static readonly Button Leave = new(BackFace, "leave");
     public static readonly Button Locked = new(new("lock", "Access"));
     private static Button DeviceDraft(string icon, string label, string source) =>
         new(new(icon, label), "compose.open", new {target = "myDevices", source, showChat = false});
@@ -53,7 +58,7 @@ internal static class Keypad
 
     public static Button Status(int index, string status) => index switch
     {
-        0 => Exit,
+        0 => Leave,
         4 => new(new("app", status)),
         7 when status != "Connecting" => new(new("retry", "Retry"), "retry"),
         _ => Blank
@@ -62,14 +67,17 @@ internal static class Keypad
     public static Button At(View view, int index, Snapshot data, long now)
     {
         bool Has(string capability) => data.Grants.Contains(capability);
-        Button Back() => view.Parent == null ? Exit : new(new("back", "Back"), Next: view.Parent);
+        Button Back() => view.Parent == null ? Leave : new(BackFace, Next: view.Parent);
         Button Folder(string icon, string label, Page page) => new(new(icon, label), Next: new(page, Parent: view));
         Button Person(int position)
         {
             if (!Has("chats")) return position == 0 ? Locked : Blank;
             if (data.Chats.ElementAtOrDefault(position) is not Chat c)
                 return position == 0 ? new(new("people", "No chats")) : Blank;
-            return new(Avatar(c), "chats.open", new {chat = c.Handle, mode = "auto"}, new(Page.Contact, c.Handle, view));
+            var detail = new View(Page.Contact, c.Handle, view);
+            return view.Page == Page.Recent
+                ? new(c.Portrait, Next: detail)
+                : new(c.Portrait, "chats.open", new {chat = c.Handle, mode = "auto"}, detail);
         }
         Button Copy(Photo? photo, bool last)
         {
@@ -79,15 +87,15 @@ internal static class Keypad
             return new(new(last ? "last" : "photo", text, photo.Thumbnail), "media.copy", new PhotoQuery(photo.Id));
         }
 
-        if (index == 0 && view.Page != Page.Home) return Back();
+        if (index == 0) return Back();
         switch (view.Page)
         {
             case Page.Home:
                 return index switch
                 {
-                    < 3 => Person(index),
+                    < 3 => Person(index - 1),
                     3 => Folder("people", "Recent", Page.Recent),
-                    4 => Has("chats") ? new(new("app", "Isolink"), "chats.show") : Exit,
+                    4 => Has("chats") ? new(new("app", "Isolink"), "chats.show") : Locked,
                     5 => Folder("devices", "My devices", Page.Devices),
                     6 when ClipboardMenu.Allowed(data.Grants) => ClipboardMenu.Capture,
                     6 when Has("compose") => DeviceCapture,
@@ -141,7 +149,7 @@ internal static class Keypad
                     ? new(new(icon, label), "compose.open", new {chat, source, showChat = false}) : Locked;
                 return index switch
                 {
-                    1 => new(Avatar(person), "chats.open", new {chat}),
+                    1 => new(person.Portrait, "chats.open", new {chat, mode = "auto"}, Collapse: true),
                     2 or 8 when !Has("chatActions") => Locked,
                     2 => new(person.Pinned ? new("unpin", "Unpin") : new("pin", "Pin"),
                         "chatActions.pin", new {chat, pinned = !person.Pinned}),
@@ -159,7 +167,6 @@ internal static class Keypad
         }
     }
 
-    private static Tile Avatar(Chat c) => new("person", c.Name, c.Avatar, c.Unread, c.Online);
     private static string Age(long ms) => ms switch
     {
         < 60000 => "Now",

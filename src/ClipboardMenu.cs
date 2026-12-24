@@ -38,8 +38,9 @@ internal record ClipboardMenu(string Draft, Tile Item, Chat[] Chats, PasteDevice
         {
             string id = item.GetProperty("chat").GetString() ?? throw new InvalidDataException();
             var cached = snapshot.Chats.FirstOrDefault(c => c.Handle == id);
-            var picture = item.TryGetProperty("avatar", out _) ? cached?.Avatar : null;
-            if (picture == null && item.TryGetProperty("avatar", out _))
+            string? version = item.TryGetProperty("avatar", out var token) ? token.GetString() : null;
+            var picture = version != null && cached?.AvatarVersion == version ? cached.Avatar : null;
+            if (picture == null && version != null)
             {
                 try
                 {
@@ -48,7 +49,9 @@ internal record ClipboardMenu(string Draft, Tile Item, Chat[] Chats, PasteDevice
                 }
                 catch (ConnectException e) when (e.Code == "failed") { }
             }
-            chats.Add(new(id, item.GetProperty("name").GetString() ?? "", 0, false, false, false, picture));
+            chats.Add(new(id, item.GetProperty("name").GetString() ?? "", 0, false, false, false, picture,
+                item.TryGetProperty("active", out var active) && active.ValueKind == JsonValueKind.True,
+                item.TryGetProperty("avatarStyled", out var styled) && styled.ValueKind == JsonValueKind.True, version));
         }
         var kind = result.GetProperty("kind").GetString();
         var icon = kind switch { "text" => "note", "file" => "files", "image" => "photos", _ => "clip" };
@@ -57,18 +60,17 @@ internal record ClipboardMenu(string Draft, Tile Item, Chat[] Chats, PasteDevice
     }
 
     private const int PageSize = 4;
-    private static Tile Portrait(Chat person) => new("person", person.Name, person.Avatar);
     private Button Key(Tile face, string command, string? target = null) =>
         new(face, "paste", new PasteAction(this, command, target));
 
     public Button At(int index)
     {
-        if (index == 0) return Key(new("back", "Back"), DeviceOffset >= 0 || Recipient != null ? "back" : "cancel");
+        if (index == 0) return Key(Keypad.BackFace, DeviceOffset >= 0 || Recipient != null ? "back" : "cancel");
         if (Recipient != null)
         {
             return index switch
             {
-                1 => new(Portrait(Recipient)),
+                1 => new(Recipient.Portrait),
                 2 => Key(new("chat", "Chat"), "open"),
                 3 => Key(new("cancel", "Cancel"), "cancel"),
                 4 => new(Item.Image == null ? Item : Item with { Icon = "photo" }),
@@ -89,7 +91,7 @@ internal record ClipboardMenu(string Draft, Tile Item, Chat[] Chats, PasteDevice
         if (DeviceOffset < 0)
         {
             if (index == 2) return Key(new("devices", "Devices"), "devices");
-            if (Chats.ElementAtOrDefault(index - 3) is { } chat) return Key(Portrait(chat), "chat", chat.Handle);
+            if (Chats.ElementAtOrDefault(index - 3) is { } chat) return Key(chat.Portrait, "chat", chat.Handle);
             return index == 3 ? new(new("people", "No chats")) : Keypad.Blank;
         }
 

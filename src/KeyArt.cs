@@ -30,15 +30,19 @@ internal static class KeyArt
     {
         using var b = new BitmapBuilder(size);
         int w = b.Width, h = b.Height;
-        b.Clear(tile.Selected ? 0xff0b2f33u : tile.Icon == "send" ? tile.Disabled ? 0xff303c4fu : 0xff086fe7u : Background);
+        // Only device toggles change their artwork. A selected filter
+        // retains its ordinary icon, label and background beneath the badge.
+        bool deviceOn = tile.Selected && tile.Icon is "laptop" or "phone" or "tablet" or "desktop";
+        b.Clear(deviceOn ? 0xff0b2f33u : tile.Icon == "send" ? tile.Disabled ? 0xff303c4fu : 0xff086fe7u : Background);
         var label = tile.Label.ReplaceLineEndings(" ").Trim();
         if (tile.Icon == "blank" && label.Length == 0) return b.ToImage();
 
         // Fixed keys carry their caption in the artwork, so their font and
         // baseline match the rest of Dev Desk even on a different host OS.
-        if (!tile.Selected && tile.Image == null && Face(tile.Icon, label) is string face)
+        if (!deviceOn && tile.Image == null && Face(tile.Icon, label) is string face)
         {
             b.DrawImage(Icon("face-" + face), 0, 0, w, h, BitmapRotation.None);
+            if (tile.Selected) CheckBadge(b);
             return b.ToImage();
         }
 
@@ -82,18 +86,23 @@ internal static class KeyArt
             int scale = text.LengthInTextElements switch { <= 6 => 27, <= 8 => 25, 9 => 23, _ => 21 };
             b.DrawText(label, 0, h * 69 / 100, w, h * 27 / 100, Caption, fontSize: w * scale / 144);
         }
-        if (tile.Selected)
+        if (deviceOn)
         {
             int line = Math.Max(2, w / 40);
             b.FillRectangle(0, 0, w, line, Mint);
             b.FillRectangle(0, h - line, w, line, Mint);
             b.FillRectangle(0, 0, line, h, Mint);
             b.FillRectangle(w - line, 0, line, h, Mint);
-            int side = w / 4, x = w - side - w / 19, y = h / 17;
-            b.FillCircle(x + side / 2f, y + side / 2f, side / 2f, Mint);
-            b.DrawImage(Icon("tick"), x, y, side, side, BitmapRotation.None);
         }
+        if (tile.Selected) CheckBadge(b);
         return b.ToImage();
+    }
+
+    private static void CheckBadge(BitmapBuilder b)
+    {
+        int side = b.Width / 4, x = b.Width - side - b.Width / 19, y = b.Height / 17;
+        b.FillCircle(x + side / 2f, y + side / 2f, side / 2f, Mint);
+        b.DrawImage(Icon("tick"), x, y, side, side, BitmapRotation.None);
     }
 
     private static string? Face(string icon, string label) => (icon, label) switch
@@ -107,7 +116,7 @@ internal static class KeyArt
         ("grab", "Quick grab") or ("add", "Add file") or ("clip", "Clipboard") or ("note", "Notes") or
         ("check", "Copied") or ("lock", "Access") or ("error", "Try again") or ("open", "Open app") => icon,
         ("documents" or "all" or "notes" or "photos" or "videos" or "audio" or "links" or "archives" or
-         "preview" or "retake" or "back" or "capture" or "chat" or "exit" or "files" or "linked" or "mute" or
+         "preview" or "retake" or "back" or "capture" or "chat" or "files" or "linked" or "mute" or
          "pin" or "retry" or "unmute" or "unpin", _) when icon.Equals(label, StringComparison.OrdinalIgnoreCase) => icon,
         _ => null
     };
@@ -135,9 +144,11 @@ internal static class KeyArt
     {
         int w = b.Width, side = Math.Min(w, b.Height) * 58 / 100;
         int x = (w - side) / 2, y = b.Height * 9 / 100;
-        if (Picture(b, tile.Image, x, y, side, side))
+        var hasPicture = Picture(b, tile.Image, x, y, side, side);
+        if (hasPicture)
         {
-            b.DrawImage(Icon("mask"), x, y, side, side, BitmapRotation.None);
+            // Styled PNGs already include Isolink's shape and any enabled ring.
+            if (!tile.AvatarStyled) b.DrawImage(Icon("mask"), x, y, side, side, BitmapRotation.None);
         }
         else
         {
@@ -145,6 +156,14 @@ internal static class KeyArt
             string initials = string.Concat(label.Split(' ', StringSplitOptions.RemoveEmptyEntries)
                 .Take(2).Select(part => StringInfo.GetNextTextElement(part))).ToUpperInvariant();
             b.DrawText(initials, x, y + side / 14, side, side, BitmapColor.White, fontSize: side * 2 / 5);
+        }
+        if (tile.Active && !(hasPicture && tile.AvatarStyled))
+        {
+            // Isolink includes the shape-aware stroke on styled portraits.
+            // Standard photos and initials get the same stroke on a circle.
+            float radius = side / 2f;
+            for (float inset = .5f; inset < Math.Max(2, side * .05f); inset += .65f)
+                b.DrawCircle(x + radius, y + radius, radius - inset, Mint);
         }
         if (tile.Online)
         {

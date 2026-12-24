@@ -21,15 +21,27 @@ var full = new Snapshot(grants, people, images, new Dictionary<string, Photo?> {
 static bool Parameters(Button b, object expected) => JsonSerializer.Serialize(b.Args) == JsonSerializer.Serialize(expected);
 var home = Keypad.Root(0);
 Button At(View view, int i) => Keypad.At(view, i, full, now);
-var person = At(home, 0);
+var person = At(home, 1);
 var moved = full with { Chats = people.Reverse().ToArray(), Photos = images.Reverse().ToArray() };
-Assert(!person.SameTarget(Keypad.At(home, 0, moved, now)), "reject an unseen recipient after a reorder");
+Assert(!person.SameTarget(Keypad.At(home, 1, moved, now)), "reject an unseen recipient after a reorder");
 Assert(!At(home, 8).SameTarget(Keypad.At(home, 8, moved, now)), "reject a stale photo key");
 var detail = person.Next!;
 var recent = At(home, 3).Next!;
 var devices = At(home, 5).Next!;
 var grab = At(home, 7).Next!;
 Assert(At(detail, 0).Next == home && At(At(recent, 7).Next!, 0).Next == recent, "Back preserves parent");
+foreach (var page in Enumerable.Range(0, Keypad.PageCount))
+{
+    var rootBack = At(Keypad.Root(page), 0);
+    Assert(rootBack.Face is { Icon: "back", Label: "Back" } && rootBack.Method == "leave", $"Back on page {page}");
+}
+Assert(Keypad.Status(0, "Offline").Face == Keypad.BackFace, "offline Back");
+Assert(At(recent, 1).Method == "" && At(recent, 1).Next?.Page == Page.Contact, "Recent opens contact controls first");
+var avatarButton = At(At(recent, 1).Next!, 1);
+Assert(avatarButton.Collapse && avatarButton.Method == "chats.open" &&
+    Parameters(avatarButton, new {chat = "chat-0", mode = "auto"}), "portrait requests the popup");
+var portrait = (people[0] with {Active = true, AvatarStyled = true}).Portrait;
+Assert(portrait is {Active: true, AvatarStyled: true, Selected: false}, "active is an outline, not a selection tick");
 Assert(At(detail, 4).Method == "compose.open" && Parameters(At(detail, 4), new {chat = "chat-0", source = "drop", showChat = false}), "fixed recipient");
 Assert(Parameters(At(devices, 3), new {target = "myDevices", source = "drop", showChat = false}), "device drop");
 var direct = new[] { Keypad.DeviceDrop, Keypad.DevicePaste, Keypad.DeviceFiles, Keypad.DevicePhotos };
@@ -82,12 +94,13 @@ try
         var first = await library.ReadAsync([], stop);
         Assert(first.Chats.Length == 3 && first.Chats.Count(c => c.Avatar != null) == 2, "contact list");
         Assert(first.Photos.Length == 3 && first.Photos.All(p => p.Thumbnail?.Length > 0), "photos");
+        Assert(first.Chats.Where(c => c.Avatar != null).All(c => c.AvatarStyled), "Isolink avatar styling");
         var chat = first.Chats[0].Handle;
         var data = await library.ReadAsync([chat], stop);
-        var target = Keypad.At(home, 0, data, now).Next!;
+        var target = Keypad.At(home, 1, data, now).Next!;
         foreach (var b in direct)
             Assert((await client.CallAsync(b.Method, b.Args!, stop)).GetBoolean(), b.Face.Label);
-        foreach (var (view, key) in new[] { (home,4), (home, 0), (target,2), (target,3), (target,4), (target,5), (target,6),
+        foreach (var (view, key) in new[] { (home,4), (home, 1), (target,2), (target,3), (target,4), (target,5), (target,6),
             (target,7), (target,8), (devices,1), (devices,2), (devices,3), (devices,4), (devices,5), (devices,7), (devices,8), (grab,1) })
         {
             var b = Keypad.At(view, key, data with {Grants = grants}, now);
@@ -135,7 +148,7 @@ try
     session.Start();
     try
     {
-        await Until(() => session.Face(0).Icon == "person", "contact tiles ready");
+        await Until(() => session.Face(1).Icon == "person", "contact tiles ready");
         Assert(File.ReadAllBytes(path).SequenceEqual(identity), "pairing reused");
         const int timeline = 2 * Keypad.PageSize;
         Assert(session.Face(timeline + 6).Label == "Filter", "devices filter entry");
@@ -149,7 +162,17 @@ try
         Assert(session.Face(timeline + 0).Label == "Back", "filter back");
         session.Press(timeline, () => {});
         Assert(session.Face(timeline + 6).Detail == "Videos", "active filter label remains visible");
-        session.Press(0, () => {});
+        const int recents = Keypad.PageSize;
+        Assert(session.Face(recents + 2).Icon == "person", "second portrait ready");
+        var selected = session.Face(recents + 2).Label;
+        session.Press(recents + 2, () => {});
+        Assert(session.Face(recents + 1).Label == selected && session.Face(recents + 3).Label == "Chat", "contact controls");
+        session.Press(recents + 1, () => {});
+        await Until(() => session.Face(recents + 3).Icon == "person" &&
+            session.Face(recents + 2).Active, "portrait raises chat, collapses to Recent and shows active border");
+        Assert(session.Face(recents + 2).Label == selected, "active border follows chat handle");
+        Assert(session.Face(1).Icon == "person", "home contact");
+        session.Press(1, () => {});
         Assert(session.Face(4).Label == "Add file", "drop key appears immediately");
         session.Press(4, () => {});
         await Until(() => session.Face(4).Label == "Opened", "drop window opens after a rapid second tap");
@@ -186,7 +209,7 @@ try
         await Until(() => session.Face(4).Label == "Add file", "capture cancelled");
         Assert(session.Face(0).Label == "Back", "details back key");
         session.Press(0, () => {});
-        Assert(session.Face(0).Icon == "person", "back to Home");
+        Assert(session.Face(1).Icon == "person", "back to Home");
         const int firstPhoto = 3 * Keypad.PageSize + 1;
         Assert(session.Face(firstPhoto).Image != null, "Quick grab thumbnail");
         session.Press(firstPhoto, () => {});
@@ -197,13 +220,13 @@ try
         session.Press(firstPhoto + 7, () => {});
         await Until(() => session.Face(firstPhoto + 3).Label == "Sent", "single-use confirmed send");
         await host.StandardInput.WriteLineAsync("deny media");
-        await Until(() => session.Face(firstPhoto).Icon == "lock" && session.Face(0).Icon == "person",
+        await Until(() => session.Face(firstPhoto).Icon == "lock" && session.Face(1).Icon == "person",
             "revoking media clears photos and leaves chats available");
         Assert(session.Face(firstPhoto).Image == null && session.Face(8).Icon == "lock", "no cached image or Copy last");
         await host.StandardInput.WriteLineAsync("allow media");
         await Until(() => session.Face(firstPhoto).Image != null, "new photo handles after restoring media");
         await host.StandardInput.WriteLineAsync("deny chats");
-        await Until(() => session.Face(0).Icon == "lock" && session.Face(firstPhoto).Image != null,
+        await Until(() => session.Face(1).Icon == "lock" && session.Face(firstPhoto).Image != null,
             "revoking chats clears contacts independently");
         host.StandardInput.Close();
         await Until(() => session.Face(4).Label == "Offline" && session.Face(firstPhoto).Image == null, "disconnect clears pictures");

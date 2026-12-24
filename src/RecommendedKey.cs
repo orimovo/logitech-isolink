@@ -52,6 +52,7 @@ public sealed class RecommendedKey : PluginDynamicCommand
 
     private static Tile IdleFace(int key) => (key % Keypad.PageSize) switch
     {
+        0 => Keypad.BackFace,
         1 => new Tile((Page)(key / Keypad.PageSize) switch
         {
             Page.Recent => "people",
@@ -84,8 +85,15 @@ public sealed class RecommendedKey : PluginDynamicCommand
             session = active;
             lastPress = Environment.TickCount64;
         }
-        if (session == null) Start(null);
+        if (session == null && key % Keypad.PageSize == 0) ReturnHome();
+        else if (session == null) Start(null);
         else session.Press(key, () => Start(session));
+    }
+
+    private void ReturnHome()
+    {
+        Hide();
+        Plugin.ExecuteGenericAction(GenericActionNames.FirstTouchPage, string.Empty, 0);
     }
 
     private void Start(Session? previous)
@@ -94,7 +102,7 @@ public sealed class RecommendedKey : PluginDynamicCommand
         {
             if (unloaded || active != previous) return;
             timeout?.Dispose();
-            active = new Session(new ConnectClient(), Redraw, () => Hide(), IsolinkFolder.Capture);
+            active = new Session(new ConnectClient(), Redraw, ReturnHome, IsolinkFolder.Capture);
             timeout = new Timer(_ => Hide(ifIdle: true), null, Idle, Timeout.InfiniteTimeSpan);
             active.Start();
         }
@@ -146,4 +154,17 @@ public sealed class RecommendedKey : PluginDynamicCommand
         Hide();
         return true;
     }
+}
+
+// On the application profile's first page, return to the general keypad
+// without closing Isolink or emulating a keyboard shortcut.
+public sealed class Back : PluginDynamicCommand
+{
+    public Back() : base("Back", "Return to the general keypad", "Isolink") { }
+
+    protected override BitmapImage GetCommandImage(string parameter, PluginImageSize size) =>
+        KeyArt.Draw(Keypad.BackFace, size);
+
+    protected override void RunCommand(string parameter) =>
+        Plugin.ExecuteGenericAction(GenericActionNames.ActivateSystem, string.Empty, 0);
 }

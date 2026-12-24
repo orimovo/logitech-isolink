@@ -166,7 +166,7 @@ internal sealed class Session(ConnectClient client, Action redraw, Action exit, 
         {
             return index switch
             {
-                0 => Keypad.Exit,
+                0 => Keypad.Leave,
                 4 when busy => new(new("clip", "Opening")),
                 4 when ClipboardMenu.Allowed(data.Grants) => Begin,
                 4 when data.Grants.Contains("compose") => Manual,
@@ -212,7 +212,7 @@ internal sealed class Session(ConnectClient client, Action redraw, Action exit, 
                 receipts.Clear();
                 refresh.Writer.TryWrite(true);
             }
-            if (button.Method is not ("" or "retry" or "exit"))
+            if (button.Method is not ("" or "retry" or "leave"))
             {
                 // A tap on Add file can arrive while the contact popup is
                 // still starting. Keep the tapped destination and wait for it.
@@ -231,7 +231,7 @@ internal sealed class Session(ConnectClient client, Action redraw, Action exit, 
         switch (button.Method)
         {
             case "": return;
-            case "exit": exit(); return;
+            case "leave": exit(); return;
             case "retry": retry(); return;
         }
     }
@@ -332,6 +332,14 @@ internal sealed class Session(ConnectClient client, Action redraw, Action exit, 
         {
             if (generation != version || stop.IsCancellationRequested ||
                 (button.Next != null && views[page] != button.Next)) return;
+            // Return to the originating list only after Isolink accepted
+            // the open. A failed open keeps the contact controls available.
+            if (ok && button.Collapse && views[page].Parent is { } parent)
+            {
+                views[page] = parent;
+                Array.Clear(painted, page * Keypad.PageSize, Keypad.PageSize);
+                receipts.Clear();
+            }
             bool copied = button.Method == "media.copy" && menu == null;
             bool sent = button.Args is PasteAction { Key: "send" };
             feedback = !ok || copied || sent || button.Method == "compose.open";
@@ -346,7 +354,7 @@ internal sealed class Session(ConnectClient client, Action redraw, Action exit, 
             }
         }
         refresh.Writer.TryWrite(true);
-        if (feedback || button.Args is PasteAction or PasteSource or PhotoQuery) redraw();
+        if (feedback || button.Collapse || button.Args is PasteAction or PasteSource or PhotoQuery) redraw();
         if (feedback)
         {
             await Task.Delay(1450);

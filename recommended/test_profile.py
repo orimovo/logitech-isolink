@@ -30,12 +30,12 @@ class RecommendedProfileTest(unittest.TestCase):
                     self.assertEqual(len({p['name'] for p in pages}), 4)
                     preview = json.loads(archive.read('metadata/ProfilePreview.json'))['buttonPages']
                     self.assertEqual([b['displayName'] for b in preview], [
-                        'Recent', 'My devices', 'Quick grab', 'Add file', 'Isolink', 'Clipboard', 'Files', 'Photos', 'Capture'])
+                        'Back', 'My devices', 'Quick grab', 'Add file', 'Recent', 'Clipboard', 'Files', 'Photos', 'Capture'])
                     folders = '$MXIsolink___#DynamicFolder___DynamicFolder#Loupedeck.MXIsolinkPlugin.'
                     direct = '$MXIsolink___Loupedeck.MXIsolinkPlugin.'
                     self.assertEqual([b['actionName'] for b in preview], [
-                        folders + 'Recent', folders + 'MyDevices', folders + 'QuickGrab',
-                        direct + 'AddFile', folders + 'Isolink', folders + 'PasteClipboard',
+                        direct + 'Back', folders + 'MyDevices', folders + 'QuickGrab',
+                        direct + 'AddFile', folders + 'Recent', folders + 'PasteClipboard',
                         direct + 'MyFiles', direct + 'MyPhotos', folders + 'QuickCapture'])
                     for index, page in enumerate(pages):
                         keys = page['controls']

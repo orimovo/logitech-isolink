@@ -2,9 +2,9 @@
 
 Use Isolink Connect on a Logitech MX Creative Keypad with macOS or Windows.
 
-**Version 0.2.0 requires the updated Isolink desktop app for compact windows, active filters and keypad Send.** Isolink 0.26.76 supports ordinary drafts, recent chats and image copy. An older desktop without direct sending can still open a draft for manual review.
+**Version 0.2.2 requires Isolink desktop 0.26.77 or later for compact windows, active filters and keypad Send.** Isolink 0.26.76 supports ordinary drafts, recent chats and image copy. An older desktop without direct sending can still open a draft for manual review.
 
-[Earlier public download 0.1.0](https://github.com/orimovo/logitech-isolink/releases/download/v0.1.0/MXIsolink.lplug4) · [Recommended layout](recommended/SETUP.md)
+[Download the plugin and profiles](https://github.com/orimovo/logitech-isolink/releases/download/v0.2.2/MXIsolink-0.2.2.zip) · [Recommended layout](recommended/SETUP.md)
 
 ## Set up
 
@@ -17,8 +17,8 @@ Use Isolink Connect on a Logitech MX Creative Keypad with macOS or Windows.
 
 ## Keys
 
-- **Home** has nine direct shortcuts. Use the hardware arrows for **Recent**, **My devices** and **Quick grab**. Live pages hide after five minutes of inactivity or when you press Exit.
-- **Recent** opens a compact conversation. Pin and Mute take effect immediately. Add file opens a separate drop window for that person.
+- **Home** has eight shortcuts and **← Back**. Use the hardware arrows for **Recent**, **My devices** and **Quick grab**. Back returns one level, then to Home and the general keypad. Live pages clear after five minutes of inactivity.
+- **Recent** shows chat actions when you select a person. Tap their portrait again to open the chat and collapse the controls. A mint outline follows the portrait of each open chat. Photos follow Isolink’s avatar shape and story outline settings. Pin and Mute take effect immediately. Add file opens a separate drop window for that person.
 - **My devices** opens the timeline, linked device list and filters. The checkmark follows the active filter. The image keys are recent sent pictures from Quick grab.
 - **Quick grab** copies a recent sent picture. With keypad sending enabled, it then opens the destination menu.
 - **Clipboard** uses the item already copied. **Capture** asks you to select a region. Choose a frequent contact or open Devices and toggle the destinations. Selected devices must be connected and running the updated app.

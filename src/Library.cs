@@ -37,7 +37,10 @@ internal sealed class Library(ConnectClient client)
                 ? await Image("avatar:" + version.GetString(), "chats.avatar", new {chat = handle}) : null;
             return new(handle, item.GetProperty("name").GetString()!, item.GetProperty("unread").GetInt32(),
                 item.TryGetProperty("online", out var online) && online.GetBoolean(),
-                item.GetProperty("pinned").GetBoolean(), item.GetProperty("muted").GetBoolean(), avatar);
+                item.GetProperty("pinned").GetBoolean(), item.GetProperty("muted").GetBoolean(), avatar,
+                item.TryGetProperty("active", out var active) && active.ValueKind == JsonValueKind.True,
+                item.TryGetProperty("avatarStyled", out var styled) && styled.ValueKind == JsonValueKind.True,
+                version.ValueKind == JsonValueKind.String ? version.GetString() : null);
         }
 
         async Task<Photo[]> Photos(string? chat = null)
