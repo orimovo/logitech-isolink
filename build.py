@@ -4,12 +4,14 @@ from pathlib import Path
 import shutil
 import subprocess
 import tempfile
+from xml.etree import ElementTree
 import zipfile
 
 from recommended.profile import build_profiles
 
 ROOT = Path(__file__).resolve().parent
 DLL = 'MXIsolinkPlugin.dll'
+PROJECT = ROOT / 'src' / 'MXIsolinkPlugin.csproj'
 
 
 def run(*command):
@@ -24,7 +26,10 @@ def main():
     tool = (Path(args.tool).resolve() if args.tool else
             next((p for p in [ROOT/'.tools/logiplugintool', ROOT/'.tools/logiplugintool.exe'] if p.is_file()),
                  'logiplugintool'))
-    run('dotnet', 'build', 'src/MXIsolinkPlugin.csproj', '-c', 'Release',
+    version = ElementTree.parse(PROJECT).findtext('PropertyGroup/Version')
+    if not version or f'version: {version}' not in (ROOT/'metadata/LoupedeckPackage.yaml').read_text().splitlines():
+        raise ValueError('Project and plugin versions must match')
+    run('dotnet', 'build', PROJECT, '-c', 'Release',
         *(['--no-restore'] if args.no_restore else []))
     out = ROOT / 'dist'
     out.mkdir(exist_ok=True)
@@ -37,7 +42,7 @@ def main():
         shutil.copy2(ROOT/'recommended/SETUP.md', stage/'Recommended')
         preview = stage/'Recommended/Isolink-Recommended.png'
         shutil.copy2(ROOT/'recommended'/preview.name, preview)
-        package = Path(tmp) / 'MXIsolink.lplug4'
+        package = Path(tmp) / f"IsolinkConnect_{version.replace('.', '_')}.lplug4"
         run(tool, 'pack', stage, package)
         run(tool, 'verify', package)
         with zipfile.ZipFile(package) as z:
@@ -46,9 +51,14 @@ def main():
             for path in profiles:
                 if z.read('Recommended/' + path.name) != path.read_bytes():
                     raise ValueError('Missing or corrupt profile: ' + path.name)
-        for path in [*profiles, preview]:
+        bundle = Path(tmp) / f'IsolinkConnect-{version}.zip'
+        with zipfile.ZipFile(bundle, 'w', compression=zipfile.ZIP_DEFLATED) as z:
+            for path in [package, *profiles, ROOT/'README.md']:
+                z.write(path, path.name)
+            for path in [preview, stage/'Recommended/SETUP.md']:
+                z.write(path, 'recommended/' + path.name)
+        for path in [*profiles, preview, package, bundle]:
             path.replace(out/path.name)
-        package.replace(out/package.name)
 
 
 if __name__ == '__main__':

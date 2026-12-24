@@ -52,7 +52,6 @@ public sealed class QuickCapture : IsolinkFolder
 
 public abstract class IsolinkFolder : PluginDynamicFolder
 {
-    private readonly int first;
     private readonly Page? draftFolder;
     private readonly string[] keys;
     private readonly Tile cover;
@@ -62,9 +61,7 @@ public abstract class IsolinkFolder : PluginDynamicFolder
     private protected IsolinkFolder(Page page, string title, string icon)
     {
         draftFolder = page is Page.Clipboard or Page.QuickCapture ? page : null;
-        first = draftFolder != null ? 0 : (int)page * Keypad.PageSize;
-        int count = (page == Page.Home ? Keypad.PageCount : 1) * Keypad.PageSize;
-        keys = Enumerable.Range(first, count).Select(i => i.ToString(CultureInfo.InvariantCulture)).ToArray();
+        keys = Keypad.FolderKeys(page).Select(i => i.ToString(CultureInfo.InvariantCulture)).ToArray();
         cover = new(icon, title);
         DisplayName = title;
         GroupName = "Isolink";
@@ -74,7 +71,7 @@ public abstract class IsolinkFolder : PluginDynamicFolder
 #pragma warning restore CS0618
     }
 
-    // The full folder offers four pages. Direct shortcuts open one page.
+    // Keep all nine screen keys available, including the top-left Back.
     public override PluginDynamicFolderNavigation GetNavigationArea(DeviceType device)
         => PluginDynamicFolderNavigation.EncoderArea;
 
@@ -135,7 +132,7 @@ public abstract class IsolinkFolder : PluginDynamicFolder
 
     private bool Parse(string name, out int key)
         => int.TryParse(name, NumberStyles.None, CultureInfo.InvariantCulture, out key) &&
-            key >= first && key < first + keys.Length;
+            key >= 0 && key < keys.Length;
 
     public override BitmapImage GetButtonImage(PluginImageSize size) => KeyArt.Draw(cover, size);
 

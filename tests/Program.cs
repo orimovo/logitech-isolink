@@ -35,6 +35,19 @@ foreach (var page in Enumerable.Range(0, Keypad.PageCount))
     var rootBack = At(Keypad.Root(page), 0);
     Assert(rootBack.Face is { Icon: "back", Label: "Back" } && rootBack.Method == "leave", $"Back on page {page}");
 }
+// The SDK splits these command sequences into nine-key hardware pages.
+foreach (var first in new[] { Page.Home, Page.Recent, Page.Devices, Page.Grab, Page.Clipboard, Page.QuickCapture })
+{
+    bool draft = first is Page.Clipboard or Page.QuickCapture;
+    var keys = Keypad.FolderKeys(first).Chunk(Keypad.PageSize).ToArray();
+    Assert(keys.Length == Keypad.PageCount + (draft ? 1 : 0), $"all pages available in {first}");
+    Assert(keys[0][0] == (draft ? Keypad.DraftStart : (int)first * Keypad.PageSize), $"open at {first}");
+    Assert(keys.SelectMany(page => page).Order().SequenceEqual(Enumerable.Range(0, keys.Length * Keypad.PageSize)),
+        $"complete and unique commands in {first}");
+    foreach (var page in keys)
+        Assert(page[0] % Keypad.PageSize == 0 && page.SequenceEqual(Enumerable.Range(page[0], Keypad.PageSize)),
+            $"Back and all eight actions stay together in {first}");
+}
 Assert(Keypad.Status(0, "Offline").Face == Keypad.BackFace, "offline Back");
 Assert(At(recent, 1).Method == "" && At(recent, 1).Next?.Page == Page.Contact, "Recent opens contact controls first");
 var avatarButton = At(At(recent, 1).Next!, 1);
@@ -97,6 +110,13 @@ try
         Assert(first.Chats.Where(c => c.Avatar != null).All(c => c.AvatarStyled), "Isolink avatar styling");
         var chat = first.Chats[0].Handle;
         var data = await library.ReadAsync([chat], stop);
+        await client.CallAsync("chats.open", new {chat}, stop);
+        var focused = await library.ReadAsync([], stop);
+        Assert(focused.Photos.Single().Id == data.LastSent[chat]!.Id, "Quick grab follows the open chat");
+        await client.CallAsync("chats.openMyDevices", new {filter = "photos"}, stop);
+        var notes = (await library.ReadAsync([], stop)).Photos.Single();
+        Assert(first.Photos.All(p => p.Id != notes.Id), "Quick grab switches to My devices");
+        Assert((await client.CallAsync("media.copy", new {id = notes.Id}, stop)).GetBoolean(), "copy My devices image");
         var target = Keypad.At(home, 1, data, now).Next!;
         foreach (var b in direct)
             Assert((await client.CallAsync(b.Method, b.Args!, stop)).GetBoolean(), b.Face.Label);
@@ -116,32 +136,40 @@ try
 
     var identity = File.ReadAllBytes(path);
     if (!OperatingSystem.IsWindows()) Assert(File.GetUnixFileMode(path) == (UnixFileMode.UserWrite | UnixFileMode.UserRead), "token mode");
+    const int draftStart = Keypad.DraftStart;
     var standalone = new Session(new ConnectClient(port, path), () => {}, () => {}, () => {}, draftFolder: Page.Clipboard);
     standalone.Start();
     try
     {
-        await Until(() => standalone.Face(2).Label == "Devices", "standalone clipboard starts immediately");
-        Assert(standalone.Face(1).Image == null && standalone.Face(3).Icon == "person", "system clipboard stays local");
-        standalone.Press(3, () => {});
-        await Until(() => standalone.Face(8).Label == "Send", "staged draft");
+        await Until(() => standalone.Face(draftStart + 2).Label == "Devices", "standalone clipboard starts immediately");
+        Assert(standalone.Face(draftStart + 1).Image == null && standalone.Face(draftStart + 3).Icon == "person", "system clipboard stays local");
+        standalone.Press(draftStart + 3, () => {});
+        await Until(() => standalone.Face(draftStart + 8).Label == "Send", "staged draft");
+        await Until(() => standalone.Face(Keypad.PageSize + 1).Icon == "person" &&
+            standalone.Face(3 * Keypad.PageSize + 1).Image != null, "draft folder includes Recent and Quick grab");
+        Assert(standalone.Face(2 * Keypad.PageSize + 6).Label == "Filter", "draft folder includes My devices");
+        Assert(standalone.Face(0) == Keypad.BackFace && standalone.Face(draftStart + 8).Label == "Send",
+            "paging through Home keeps the pending draft");
         await host.StandardInput.WriteLineAsync("deny clipboardSend");
-        await Until(() => standalone.Face(4).Label == "Clipboard" && standalone.Face(7).Icon == "blank", "revocation clears staged target");
-        Assert(standalone.Face(8).Icon == "blank", "no send on revoked grant");
+        await Until(() => standalone.Face(draftStart + 4).Label == "Clipboard" && standalone.Face(draftStart + 7).Icon == "blank", "revocation clears staged target");
+        Assert(standalone.Face(draftStart + 8).Icon == "blank", "no send on revoked grant");
         await host.StandardInput.WriteLineAsync("allow clipboardSend");
-        await Until(() => standalone.Face(4).Label == "Clipboard" && standalone.Face(7).Icon == "devices", "grant restoration does not read clipboard");
+        await Until(() => standalone.Face(draftStart + 4).Label == "Clipboard" && standalone.Face(draftStart + 7).Icon == "devices", "grant restoration does not read clipboard");
     }
     finally { standalone.Stop(); await standalone.Completion.WaitAsync(TimeSpan.FromSeconds(4)); }
     var captureFolder = new Session(new ConnectClient(port, path), () => {}, () => {}, () => {}, Page.QuickCapture);
     captureFolder.Start();
     try
     {
-        await Until(() => captureFolder.Face(1).Label == "Snippet", "capture folder starts with the region picker");
-        Assert(captureFolder.Face(3).Icon == "person", "capture frequent contact");
-        captureFolder.Press(3, () => {});
-        await Until(() => captureFolder.Face(6).Label == "Retake", "capture preserves picker instead of Paste");
-        Assert(captureFolder.Face(8).Label == "Send", "capture cannot send without confirmation");
+        await Until(() => captureFolder.Face(draftStart + 1).Label == "Snippet", "capture folder starts with the region picker");
+        Assert(captureFolder.Face(draftStart + 3).Icon == "person", "capture frequent contact");
+        captureFolder.Press(draftStart + 3, () => {});
+        await Until(() => captureFolder.Face(draftStart + 6).Label == "Retake", "capture preserves picker instead of Paste");
+        Assert(captureFolder.Face(draftStart + 8).Label == "Send", "capture cannot send without confirmation");
+        await Until(() => captureFolder.Face(3 * Keypad.PageSize + 1).Image != null, "capture can page to Quick grab");
+        Assert(captureFolder.Face(draftStart + 6).Label == "Retake", "paging preserves the original capture");
         await host.StandardInput.WriteLineAsync("cancel clipboard");
-        await Until(() => captureFolder.Face(4).Label == "Capture", "capture dismissal restores folder");
+        await Until(() => captureFolder.Face(draftStart + 4).Label == "Capture", "capture dismissal restores folder");
     }
     finally { captureFolder.Stop(); await captureFolder.Completion.WaitAsync(TimeSpan.FromSeconds(4)); }
     var session = new Session(new ConnectClient(port, path), () => {}, () => {}, () => throw new Exception("unexpected capture"));
@@ -159,6 +187,7 @@ try
         await host.StandardInput.WriteLineAsync("filter videos");
         await Until(() => session.Face(timeline + 5).Selected && !session.Face(timeline + 2).Selected &&
             ActiveFilter.Current == "videos", "desktop selection updates keypad");
+        Assert(session.Face(1).Icon == "person" && session.Face(timeline + 5).Selected, "filter survives paging");
         Assert(session.Face(timeline + 0).Label == "Back", "filter back");
         session.Press(timeline, () => {});
         Assert(session.Face(timeline + 6).Detail == "Videos", "active filter label remains visible");
@@ -167,6 +196,8 @@ try
         var selected = session.Face(recents + 2).Label;
         session.Press(recents + 2, () => {});
         Assert(session.Face(recents + 1).Label == selected && session.Face(recents + 3).Label == "Chat", "contact controls");
+        Assert(session.Face(timeline + 6).Detail == "Videos" && session.Face(recents + 1).Label == selected,
+            "paging to My devices and back preserves contact controls");
         session.Press(recents + 1, () => {});
         await Until(() => session.Face(recents + 3).Icon == "person" &&
             session.Face(recents + 2).Active, "portrait raises chat, collapses to Recent and shows active border");
