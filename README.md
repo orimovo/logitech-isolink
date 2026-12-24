@@ -1,11 +1,15 @@
 # MX Isolink
 
-An Isolink Connect folder for the Logitech MX Creative Keypad. It runs on macOS and Windows. Install a desktop build of Isolink with the Connect desktop actions first. Older hosts lack the permissions this plugin needs.
+An Isolink Connect folder for the Logitech MX Creative Keypad on macOS and Windows.
+
+**Requires Isolink desktop 0.26.76 or later.** The plugin uses new desktop permissions. On 0.26.75 and earlier, the keypad can show Access even after pairing.
+
+[Download MX Isolink 0.1.0](https://github.com/orimovo/logitech-isolink/releases/download/v0.1.0/MXIsolink.lplug4) · [Release notes](https://github.com/orimovo/logitech-isolink/releases/tag/v0.1.0)
 
 ## Set up
 
 1. Open Isolink on this computer and unlock it. Keep its window in front for the first connection.
-2. Install the local package with `logiplugintool install dist/MXIsolink.lplug4`. Approve it in Logi Options+ and assign the **Isolink** folder to one key. No personal profile is included.
+2. From the download folder run `logiplugintool install MXIsolink.lplug4`. Approve it in Logi Options+ and assign the **Isolink** folder to one key. No personal profile is included.
 3. Open the folder and check the **MX Isolink** prompt in Isolink. Allow the features you want. Only approve a request you just initiated. Desktop app names are self-reported.
 
 If you see **Offline**, make sure the desktop app is running and press **Retry**. For **Access**, check **Settings › Privacy › Connected apps** in Isolink. You can turn permissions off individually or disconnect the plugin.
