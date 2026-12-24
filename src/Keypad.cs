@@ -23,8 +23,24 @@ internal static class Keypad
     public static readonly Button Blank = new(new("blank", ""));
     public static readonly Button Exit = new(new("exit", "Exit"), "exit");
     public static readonly Button Locked = new(new("lock", "Access"));
-    public static readonly Button DeviceDrop = new(new("add", "Add file"), "compose.open",
-        new {target = "myDevices", source = "drop", showChat = true});
+    private static Button DeviceDraft(string icon, string label, string source, bool showChat) =>
+        new(new(icon, label), "compose.open", new {target = "myDevices", source, showChat});
+    private static Button DeviceFilter(string icon, string label, string filter) =>
+        new(new(icon, label), "chats.openMyDevices", new {filter});
+
+    // Standalone drafts open only the review window. In-folder actions
+    // keep showing the destination alongside the draft.
+    public static readonly Button DeviceDrop = DeviceDraft("add", "Add file", "drop", false);
+    public static readonly Button DevicePaste = DeviceDraft("clip", "Clipboard", "clipboard", false);
+    public static readonly Button DeviceFiles = DeviceFilter("files", "Files", "files");
+    public static readonly Button DevicePhotos = DeviceFilter("grab", "Photos", "photos");
+
+    public static bool CanOpenDeviceAction(Button action, IReadOnlySet<string> grants) => action.Method switch
+    {
+        "compose.open" => grants.Contains("compose"),
+        "chats.openMyDevices" => grants.Contains("chats"),
+        _ => false
+    };
 
     public static Button Status(int index, string status) => index switch
     {
@@ -53,12 +69,6 @@ internal static class Keypad
             var text = last ? "Copy last" : Age(now - photo.SentAt);
             return new(new(last ? "last" : "photo", text, photo.Thumbnail), "media.copy", new {id = photo.Id});
         }
-        Button Device(string icon, string label, string filter) => Has("chats")
-            ? new(new(icon, label), "chats.openMyDevices", new {filter}) : Locked;
-        Button Compose(string icon, string label, string source) => Has("compose")
-            ? new(new(icon, label), "compose.open", view.Chat == null
-                ? new {target = "myDevices", source, showChat = true}
-                : new {chat = view.Chat, source, showChat = true}) : Locked;
 
         if (index == 0 && view.Page != Page.Home) return Back();
         switch (view.Page)
@@ -76,17 +86,18 @@ internal static class Keypad
                 };
             case Page.Recent: return Person(index - 1);
             case Page.Devices:
-                return index switch
+                var action = index switch
                 {
-                    1 => Device("chat", "Timeline", "timeline"),
-                    2 => Device("linked", "Linked", "linked"),
-                    3 => Has("compose") ? DeviceDrop : Locked,
-                    4 => Compose("clip", "Clipboard", "clipboard"),
-                    5 => Compose("capture", "Capture", "capture"),
-                    6 => Device("files", "Files", "files"),
-                    7 => Device("grab", "Photos", "photos"),
-                    _ => Device("note", "Notes", "notes")
+                    1 => DeviceFilter("chat", "Timeline", "timeline"),
+                    2 => DeviceFilter("linked", "Linked", "linked"),
+                    3 => DeviceDraft("add", "Add file", "drop", true),
+                    4 => DeviceDraft("clip", "Clipboard", "clipboard", true),
+                    5 => DeviceDraft("capture", "Capture", "capture", true),
+                    6 => DeviceFiles,
+                    7 => DevicePhotos,
+                    _ => DeviceFilter("note", "Notes", "notes")
                 };
+                return CanOpenDeviceAction(action, data.Grants) ? action : Locked;
             case Page.Grab:
                 var photo = data.Photos.ElementAtOrDefault(index - 1);
                 return photo != null || index == 1 ? Copy(photo, false) : Blank;
@@ -94,6 +105,8 @@ internal static class Keypad
                 var person = data.Chats.FirstOrDefault(c => c.Handle == view.Chat);
                 if (person == null) return index == 4 ? new(new("error", "Unavailable")) : Blank;
                 var chat = person.Handle;
+                Button Compose(string icon, string label, string source) => Has("compose")
+                    ? new(new(icon, label), "compose.open", new {chat, source, showChat = true}) : Locked;
                 return index switch
                 {
                     1 => new(Avatar(person), "chats.open", new {chat}),

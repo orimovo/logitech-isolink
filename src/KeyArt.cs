@@ -6,7 +6,8 @@ namespace Loupedeck.MXIsolinkPlugin;
 
 internal static class KeyArt
 {
-    private const uint Background = 0xff080c14;
+    private const uint Background = 0xff080b13;
+    private static readonly BitmapColor Caption = BitmapColor.FromRgb(0xf5f8ff);
     private static readonly BitmapColor Dark = BitmapColor.FromArgb(Background);
     private static readonly BitmapColor Blue = BitmapColor.FromRgb(0x087bff);
     private static readonly BitmapColor Mint = BitmapColor.FromRgb(0x57ebc7);
@@ -29,9 +30,17 @@ internal static class KeyArt
     {
         using var b = new BitmapBuilder(size);
         int w = b.Width, h = b.Height;
-        b.Clear(tile.Selected ? 0xff0b2c50u : tile.Icon == "app" ? 0xff071a33u : Background);
+        b.Clear(tile.Selected ? 0xff0b2c50u : Background);
         var label = tile.Label.ReplaceLineEndings(" ").Trim();
         if (tile.Icon == "blank" && label.Length == 0) return b.ToImage();
+
+        // Fixed keys carry their caption in the artwork, so their font and
+        // baseline match the rest of Dev Desk even on a different host OS.
+        if (!tile.Selected && tile.Image == null && Face(tile.Icon, label) is string face)
+        {
+            b.DrawImage(Icon("face-" + face), 0, 0, w, h, BitmapRotation.None);
+            return b.ToImage();
+        }
 
         if (tile.Icon == "person")
         {
@@ -54,20 +63,32 @@ internal static class KeyArt
         {
             var text = new StringInfo(label);
             if (text.LengthInTextElements > 11) label = text.SubstringByTextElements(0, 9) + "…";
-            int scale = text.LengthInTextElements switch { <= 7 => 18, <= 9 => 16, 10 => 15, _ => 14 };
-            b.DrawText(label, 0, h * 69 / 100, w, h * 27 / 100, BitmapColor.White, fontSize: w * scale / 100);
+            int scale = text.LengthInTextElements switch { <= 6 => 27, <= 8 => 25, 9 => 23, _ => 21 };
+            b.DrawText(label, 0, h * 69 / 100, w, h * 27 / 100, Caption, fontSize: w * scale / 144);
         }
         if (tile.Selected)
             b.FillRectangle(w / 4, h - h / 24, w / 2, Math.Max(1, h / 24), Blue);
         return b.ToImage();
     }
 
+    private static string? Face(string icon, string label) => (icon, label) switch
+    {
+        ("grab", "Photos") => "photos",
+        ("chat", "Timeline") => "timeline",
+        ("last", "Copy last") => "photo",
+        ("app" or "folder", "Isolink") or ("people", "Recent") or ("devices", "My devices") or
+        ("grab", "Quick grab") or ("add", "Add file") or ("clip", "Clipboard") or ("note", "Notes") or
+        ("check", "Copied") or ("lock", "Access") or ("error", "Try again") or ("open", "Open app") => icon,
+        ("back" or "capture" or "chat" or "exit" or "files" or "linked" or "mute" or
+         "pin" or "retry" or "unmute" or "unpin", _) when icon.Equals(label, StringComparison.OrdinalIgnoreCase) => icon,
+        _ => null
+    };
+
     private static void DrawIcon(BitmapBuilder b, Tile tile)
     {
         int w = b.Width, h = b.Height;
         if (tile.Icon == "last" && Picture(b, tile.Image, w / 6, h / 10, w * 2 / 3, h * 55 / 100)) return;
-        bool folder = tile.Label is "Recent" or "Quick grab" or "My devices";
-        if (folder) b.FillRectangle(w / 3, 0, w / 3, Math.Max(2, h / 14), BitmapColor.White);
+        bool folder = tile.Icon == "folder" || tile.Label is "Recent" or "Quick grab" or "My devices";
         int side = Math.Min(w, h) * (folder ? 48 : 53) / 100;
         var icon = tile.Icon == "last" ? "photo" : tile.Icon;
         b.DrawImage(Icon(icon), (w - side) / 2, h * (folder ? 17 : 11) / 100, side, side, BitmapRotation.None);

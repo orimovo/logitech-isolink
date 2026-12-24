@@ -20,7 +20,7 @@ public sealed class MXIsolinkApplication : ClientApplication
 
 public sealed class Isolink : IsolinkFolder
 {
-    public Isolink() : base(Page.Home, "Isolink", "app") { }
+    public Isolink() : base(Page.Home, "Isolink", "folder") { }
 }
 
 public sealed class Recent : IsolinkFolder

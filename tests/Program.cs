@@ -32,6 +32,16 @@ var grab = At(home, 7).Next!;
 Assert(At(detail, 0).Next == home && At(At(recent, 7).Next!, 0).Next == recent, "Back preserves parent");
 Assert(At(detail, 4).Method == "compose.open" && Parameters(At(detail, 4), new {chat = "chat-0", source = "drop", showChat = true}), "fixed recipient");
 Assert(Parameters(At(devices, 3), new {target = "myDevices", source = "drop", showChat = true}), "device drop");
+var direct = new[] { Keypad.DeviceDrop, Keypad.DevicePaste, Keypad.DeviceFiles, Keypad.DevicePhotos };
+Assert(Parameters(Keypad.DeviceDrop, new {target = "myDevices", source = "drop", showChat = false}), "drop without main window");
+Assert(Parameters(Keypad.DevicePaste, new {target = "myDevices", source = "clipboard", showChat = false}), "clipboard without main window");
+Assert(Parameters(Keypad.DeviceFiles, new {filter = "files"}) && Parameters(Keypad.DevicePhotos, new {filter = "photos"}), "timeline filters");
+foreach (var action in direct)
+{
+    bool draft = action == Keypad.DeviceDrop || action == Keypad.DevicePaste;
+    Assert(Keypad.CanOpenDeviceAction(action, new HashSet<string> {"compose"}) == draft, "compose only opens drafts");
+    Assert(Keypad.CanOpenDeviceAction(action, new HashSet<string> {"chats"}) == !draft, "chats only opens filters");
+}
 Assert(At(grab, 8).Face.Label == "7m" && Parameters(At(home, 8), new {id = "image-0"}), "age and latest");
 Assert(Parameters(At(detail, 7), new {id = "image-2"}), "per-conversation media");
 Assert(At(detail, 2).Method == "chatActions.pin" && At(detail, 8).Method == "chatActions.mute", "chat actions");
@@ -74,6 +84,8 @@ try
         var chat = first.Chats[0].Handle;
         var data = await library.ReadAsync([chat], stop);
         var target = Keypad.At(home, 0, data, now).Next!;
+        foreach (var b in direct)
+            Assert((await client.CallAsync(b.Method, b.Args!, stop)).GetBoolean(), b.Face.Label);
         foreach (var (view, key) in new[] { (home,4), (home, 0), (target,2), (target,3), (target,4), (target,5), (target,6),
             (target,7), (target,8), (devices,1), (devices,2), (devices,3), (devices,4), (devices,5), (devices,6), (devices,7), (devices,8), (grab,1) })
         {

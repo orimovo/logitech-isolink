@@ -16,13 +16,17 @@ If you see **Offline**, make sure the desktop app is running and press **Retry**
 
 ## Keys
 
-The 0.1.1 build also lets you assign **Recent**, **My devices** and **Quick grab** directly to individual keys. Each opens one page and Exit returns to the calling profile. The separate **Add file** key opens a My devices draft for review. Use a contact's Add file key to address a draft to that person instead.
+The 0.1.2 build includes these standalone shortcuts in addition to the full Isolink folder. The public 0.1.0 download above contains only the full folder.
+
+- **Recent**, **My devices** and **Quick grab** open individual keypad pages. Exit returns to the calling profile.
+- **Add file** and **Clipboard** request a My devices draft without opening the timeline. Isolink must be running and unlocked. Review the draft before saving.
+- **Files** and **Photos** open the matching filter in My devices.
 
 Use the two hardware arrows for Home, Recent, My devices and Quick grab. The same views are available from Home. **Back** returns to the previous view and **Exit** closes the folder.
 
 - **Home** shows three recent contacts. Press a portrait to open their chat and show their controls. A floating chat opens when available. Otherwise Isolink opens the conversation in its main window. A blue count shows unread messages and a green dot means reachable.
 - **Recent** shows up to eight saved contacts with one-to-one chats. The selected conversation stays fixed if the order changes. Pin and Mute apply immediately.
-- **Add file** opens a dedicated drop window alongside the conversation. Drop files or browse, check the recipient and press Send in Isolink. Clipboard and Capture also open drafts for review. Home's standalone Capture starts the system snipping tool instead.
+- **Add file** inside a contact’s controls opens a dedicated drop window alongside the conversation. Drop files or browse, check the recipient and press Send in Isolink. Clipboard and Capture also open drafts for review. Home's standalone Capture starts the system snipping tool instead.
 - **My devices** opens your shared timeline. Files, Photos and Notes filter that timeline. Linked shows the computers and phones on your account. Add file, Clipboard and Capture prepare items for you to save to the timeline.
 - **Quick grab** shows up to eight recent pictures you sent that are still available locally. Tap a picture to copy it to the computer's clipboard. **Copy last** uses the latest picture across eligible conversations on Home, or just the selected chat on its controls page.
 
