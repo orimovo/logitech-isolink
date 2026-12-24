@@ -1,8 +1,13 @@
 type: plugin4
 name: MXIsolink
 displayName: Isolink Connect
-version: 0.2.4
+version: 0.2.5
 author: Orimovo
+copyright: Orimovo
+license: Orimovo Terms of Service
+licenseUrl: https://orimovo.co.uk/terms/#ip
+homePageUrl: https://github.com/orimovo/logitech-isolink
+supportPageUrl: https://github.com/orimovo/logitech-isolink/issues
 description: Open chats, find files and share clipboard items from your MX Creative Keypad with Isolink desktop 0.26.79 or later.
 pluginFileName: MXIsolinkPlugin.dll
 pluginFolderMac: .

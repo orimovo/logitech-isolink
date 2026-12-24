@@ -1,0 +1,19 @@
+name: Windows plugin checks
+on: pull_request
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - run: dotnet run --project tests
+      - run: python -B -m unittest recommended.test_profile
+      - run: dotnet tool install LogiPluginTool --tool-path .tools --version 6.5.0.3944
+      - run: python -B build.py
