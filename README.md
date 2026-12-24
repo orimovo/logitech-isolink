@@ -1,12 +1,12 @@
 # Isolink Logitech Plugin
 
-**Isolink Connect** lets you open chats, find files and send clipboard items from a Logitech MX Creative Keypad on macOS or Windows. Version 0.2.4 requires **Isolink desktop 0.26.79 or later**.
+**Isolink Connect** lets you open chats, find files and send clipboard items from a Logitech MX Creative Keypad on macOS or Windows. Version 0.2.5 requires **Isolink desktop 0.26.79 or later**.
 
-[Download the plugin and profiles](https://github.com/orimovo/logitech-isolink/releases/download/v0.2.4/IsolinkConnect-0.2.4.zip) · [Recommended layout](recommended/SETUP.md)
+[Download the plugin and profiles](https://github.com/orimovo/logitech-isolink/releases/download/v0.2.5/IsolinkConnect-0.2.5.zip) · [Recommended layout](recommended/SETUP.md)
 
 ## Set up
 
-1. Open and unlock Isolink. Unzip the download, run `logiplugintool install IsolinkConnect_0_2_4.lplug4` from that folder and approve the plugin in Logi Options+.
+1. Open and unlock Isolink. Unzip the download, run `logiplugintool install IsolinkConnect_0_2_5.lplug4` from that folder and approve the plugin in Logi Options+.
 2. Import the matching `Isolink-Recommended-macOS.lp5` or `Isolink-Recommended-Windows.lp5` for Isolink, or assign a single **Isolink** folder to your current profile.
    If upgrading the previous layout, replace **Back** on Home with the **Isolink** folder.
 3. Press **Connect** on a live page or open a folder. Approve the **Isolink Connect** request from Orimovo only if you started it. Connected apps report their own names.
@@ -27,6 +27,8 @@ Keep Isolink running and unlocked. Its main window can stay hidden while you cha
 
 ## Components and privacy
 
+[End-user licence](EULA.txt) · [Orimovo terms](https://orimovo.co.uk/terms/) · [Isolink privacy policy](https://orimovo.co.uk/privacy/isolink/)
+
 The plugin sends [its layout](src/shortcut-components.json) with the connection. Isolink validates the layout and uses it for send previews, including the controls for attachments, captions and the clipboard. Chats and My devices use Isolink’s regular windows.
 
 Only one text item (64 KiB), image or file (64 MiB) can be staged at once. The clipboard contents and captions stay inside Isolink. A Quick grab picture can also appear on the keypad via its separate media permission. Drafts expire after two minutes.
@@ -43,7 +45,7 @@ python3 build.py
 dotnet run --project tests
 ```
 
-The build packs and verifies `dist/IsolinkConnect_0_2_4.lplug4` and bundles it with both recommended profiles in `dist/IsolinkConnect-0.2.4.zip`. Run `python3 -B -m unittest recommended.test_profile` to check the profiles. Installation is a separate step. The key PNGs are already included. To regenerate them run `dotnet run --file tools/Artwork.cs`.
+The build packs and verifies `dist/IsolinkConnect_0_2_5.lplug4` and bundles it with both recommended profiles in `dist/IsolinkConnect-0.2.5.zip`. Run `python3 -B -m unittest recommended.test_profile` to check the profiles. Installation is a separate step. The key PNGs are already included. To regenerate them run `dotnet run --file tools/Artwork.cs`.
 
 For interoperability tests, use a Dart SDK on PATH and run `dart pub get` in the updated Isolink checkout's `packages/isolink_connect`. Then run
 

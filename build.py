@@ -38,6 +38,15 @@ def main():
         stage.mkdir()
         shutil.copytree(ROOT/'metadata', stage/'metadata')
         shutil.copy2(ROOT/'src/bin/Release/net10.0'/DLL, stage)
+        # Keep embedded copies for live rendering and expose the same art to Logitech.
+        icons = sorted((ROOT/'src/keys').glob('*.png'))
+        if not icons:
+            raise ValueError('Missing keypad artwork')
+        (stage/'actionicons').mkdir()
+        for icon in icons:
+            shutil.copy2(icon, stage/'actionicons')
+        licence = ROOT/'EULA.txt'
+        shutil.copy2(licence, stage)
         profiles = build_profiles(stage/'Recommended')
         shutil.copy2(ROOT/'recommended/SETUP.md', stage/'Recommended')
         preview = stage/'Recommended/Isolink-Recommended.png'
@@ -48,12 +57,17 @@ def main():
         with zipfile.ZipFile(package) as z:
             if z.testzip() or DLL not in z.namelist():
                 raise ValueError('Invalid package')
+            if z.read(licence.name) != licence.read_bytes():
+                raise ValueError('Incorrect end-user licence')
+            for icon in icons:
+                if z.read('actionicons/' + icon.name) != icon.read_bytes():
+                    raise ValueError('Incorrect action icon: ' + icon.name)
             for path in profiles:
                 if z.read('Recommended/' + path.name) != path.read_bytes():
                     raise ValueError('Missing or corrupt profile: ' + path.name)
         bundle = Path(tmp) / f'IsolinkConnect-{version}.zip'
         with zipfile.ZipFile(bundle, 'w', compression=zipfile.ZIP_DEFLATED) as z:
-            for path in [package, *profiles, ROOT/'README.md']:
+            for path in [package, licence, *profiles, ROOT/'README.md']:
                 z.write(path, path.name)
             for path in [preview, stage/'Recommended/SETUP.md']:
                 z.write(path, 'recommended/' + path.name)

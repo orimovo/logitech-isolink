@@ -1,0 +1,21 @@
+Isolink Connect for MX Creative Keypad
+End-user licence agreement
+
+Orimovo supplies this plugin under the Orimovo Terms of Service.
+The full terms apply and are available at https://orimovo.co.uk/terms/
+
+Section 11 of the terms dated 4 December 2026 grants the following licence
+for the plugin, as for other Orimovo apps.
+
+“We give you a personal, non-exclusive, non-transferable licence to use
+our apps on devices you own or control, for your own use, as long as
+you follow these terms.”
+
+Read the complete terms before using the plugin. This notice does not
+change those terms or grant additional rights.
+
+Isolink privacy policy
+https://orimovo.co.uk/privacy/isolink/
+
+Support
+https://github.com/orimovo/logitech-isolink/issues
