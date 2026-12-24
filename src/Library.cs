@@ -45,7 +45,10 @@ internal sealed class Library(ConnectClient client)
 
         async Task<Photo[]> Photos(string? chat = null)
         {
-            var items = await client.CallAsync("media.recent", new {chat, limit = chat == null ? 8 : 1}, stop);
+            // The desktop resolves the focused chat (including My devices).
+            // Copy last always follows its explicit contact, even if focus moves.
+            var scope = chat == null && grants.Contains("chats") ? "current" : null;
+            var items = await client.CallAsync("media.recent", new {chat, scope, limit = chat == null ? 8 : 1}, stop);
             List<Photo> result = [];
             foreach (var item in items.EnumerateArray())
             {

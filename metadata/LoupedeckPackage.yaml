@@ -1,9 +1,9 @@
 type: plugin4
 name: MXIsolink
-displayName: MX Isolink
-version: 0.2.2
+displayName: Isolink Connect
+version: 0.2.3
 author: Orimovo
-description: Recent chats, My devices and Quick grab through Isolink Connect.
+description: Open chats, find files and share clipboard items from your MX Creative Keypad with Isolink desktop 0.26.78 or later.
 pluginFileName: MXIsolinkPlugin.dll
 pluginFolderMac: .
 pluginFolderWin: .

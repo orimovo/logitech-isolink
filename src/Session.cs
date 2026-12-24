@@ -11,7 +11,7 @@ internal sealed class Session(ConnectClient client, Action redraw, Action exit, 
     private readonly Channel<bool> refresh = Channel.CreateBounded<bool>(1);
     private readonly View[] views = Enumerable.Range(0, Keypad.PageCount).Select(Keypad.Root).ToArray();
     private readonly Dictionary<int, (Button Button, Tile Face, long Until)> receipts = [];
-    private readonly Button?[] painted = new Button?[Keypad.PageCount * Keypad.PageSize];
+    private readonly Button?[] painted = new Button?[Keypad.DraftStart + (draftFolder == null ? 0 : Keypad.PageSize)];
     private Snapshot? data;
     private Library library = new(client);
     private int generation;
@@ -113,7 +113,9 @@ internal sealed class Session(ConnectClient client, Action redraw, Action exit, 
                 }
                 try
                 {
-                    var snapshot = draftFolder != null
+                    // Start a requested paste or capture without waiting for
+                    // the other pages' thumbnails. ExecuteAsync queues a refresh.
+                    var snapshot = autoPaste && client.Grants.Contains("compose")
                         ? new Snapshot(client.Grants, [], [], new Dictionary<string, Photo?>())
                         : await source.ReadAsync(selected, stop);
                     bool startPaste = false;
@@ -132,7 +134,7 @@ internal sealed class Session(ConnectClient client, Action redraw, Action exit, 
                     if (startPaste)
                     {
                         var action = ClipboardMenu.Allowed(snapshot.Grants) ? Begin : Manual;
-                        await ExecuteAsync(action, 4, version);
+                        await ExecuteAsync(action, Keypad.DraftStart + 4, version);
                     }
                     redraw();
                 }
@@ -162,7 +164,7 @@ internal sealed class Session(ConnectClient client, Action redraw, Action exit, 
         var index = key % Keypad.PageSize;
         if (data == null) return Keypad.Status(index, status);
         if (menu != null && key / Keypad.PageSize == menuPage) return menu.At(index);
-        if (draftFolder != null)
+        if (key >= Keypad.DraftStart)
         {
             return index switch
             {

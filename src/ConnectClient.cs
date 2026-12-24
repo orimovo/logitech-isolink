@@ -56,7 +56,7 @@ internal sealed class ConnectClient(int port = 47231, string? tokenPath = null) 
             var result = await RequestAsync("hello", new
             {
                 protocol = 1,
-                app = new { id = "com.orimovo.logitech.isolink", name = "MX Isolink", publisher = "Orimovo" },
+                app = new { id = "com.orimovo.logitech.isolink", name = "Isolink Connect", publisher = "Orimovo" },
                 token,
                 shortcutUI = Layout.Value,
                 capabilities = Requested

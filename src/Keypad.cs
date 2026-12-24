@@ -25,7 +25,18 @@ internal static class Keypad
 {
     public const int PageSize = 9;
     public const int PageCount = 4;
+    public const int DraftStart = PageCount * PageSize;
     public static View Root(int page) => new((Page)page);
+
+    // The service splits this list every nine commands for the hardware
+    // arrows. Keep each command tied to its page, even when opened directly.
+    public static IEnumerable<int> FolderKeys(Page first)
+    {
+        if (first is Page.Clipboard or Page.QuickCapture)
+            return Enumerable.Range(DraftStart, PageSize).Concat(Enumerable.Range(0, DraftStart));
+        int offset = (int)first * PageSize;
+        return Enumerable.Range(0, DraftStart).Select(key => (key + offset) % DraftStart);
+    }
     public static readonly Button Blank = new(new("blank", ""));
     public static readonly Tile BackFace = new("back", "Back");
     public static readonly Button Leave = new(BackFace, "leave");
