@@ -11,7 +11,7 @@ internal record Snapshot(IReadOnlySet<string> Grants, Chat[] Chats, Photo[] Phot
 
 internal record PhotoQuery(string id);
 internal record DeviceQuery(string filter);
-internal enum Page { Home, Recent, Devices, Grab, Contact, Clipboard, Filter, QuickCapture }
+internal enum Page { Home, Recent, Devices, Grab, Contact, Clipboard, Timeline, QuickCapture }
 internal record View(Page Page, string? Chat = null, View? Parent = null);
 
 // A button holds the same opaque handle as its picture. Never resolve a
@@ -85,10 +85,7 @@ internal static class Keypad
             if (!Has("chats")) return position == 0 ? Locked : Blank;
             if (data.Chats.ElementAtOrDefault(position) is not Chat c)
                 return position == 0 ? new(new("people", "No chats")) : Blank;
-            var detail = new View(Page.Contact, c.Handle, view);
-            return view.Page == Page.Recent
-                ? new(c.Portrait, Next: detail)
-                : new(c.Portrait, "chats.open", new {chat = c.Handle, mode = "auto"}, detail);
+            return new(c.Portrait, Next: new(Page.Contact, c.Handle, view));
         }
         Button Copy(Photo? photo, bool last)
         {
@@ -106,30 +103,32 @@ internal static class Keypad
                 {
                     < 3 => Person(index - 1),
                     3 => Folder("people", "Recent", Page.Recent),
-                    4 => Has("chats") ? new(new("app", "Isolink"), "chats.show") : Locked,
+                    4 => Has("chats") ? new(new("open", "Open app"), "chats.show") : Locked,
                     5 => Folder("devices", "My devices", Page.Devices),
                     6 when ClipboardMenu.Allowed(data.Grants) => ClipboardMenu.Capture,
                     6 when Has("compose") => DeviceCapture,
                     6 => new(new("capture", "Capture"), "capture"),
                     7 => Folder("grab", "Quick grab", Page.Grab),
-                    _ => Copy(data.Photos.FirstOrDefault(), true)
+                    8 when ClipboardMenu.Allowed(data.Grants) => ClipboardMenu.Begin,
+                    _ => Has("compose") ? DevicePaste : Locked
                 };
             case Page.Recent: return Person(index - 1);
-            case Page.Filter:
+            case Page.Timeline:
                 if (!Has("chats")) return Locked;
                 var (icon, label, filter) = Filters[index - 1];
                 return new(new(icon, label, Selected: filter == (data.ActiveFilter ?? "timeline")),
                     "chats.openMyDevices", new DeviceQuery(filter));
             case Page.Devices:
-                if (index == 6)
+                if (index == 1)
                 {
                     if (!Has("chats")) return Locked;
-                    var active = Filters.FirstOrDefault(f => f.Filter == data.ActiveFilter).Label ?? "All";
-                    return new(new("filter", "Filter", Detail: active), Next: new(Page.Filter, Parent: view));
+                    var active = Filters.FirstOrDefault(f => f.Filter == data.ActiveFilter, Filters[0]);
+                    return new(new("chat", "Timeline", Detail: active.Label), "chats.openMyDevices",
+                        new DeviceQuery(active.Filter), new(Page.Timeline, Parent: view));
                 }
-                if (index is 7 or 8 && data.ActiveFilter is null or "timeline" or "photos" &&
-                    Has("media") && data.Photos.ElementAtOrDefault(8 - index) is { } last)
-                    return Copy(last, false);
+                if (index == 6) return Has("media") ? Folder("grab", "Quick grab", Page.Grab) : Locked;
+                // Quick grab follows the current chat, which may not be My devices.
+                if (index is 7 or 8) return Blank;
                 if (ClipboardMenu.Allowed(data.Grants))
                 {
                     if (index == 4) return ClipboardMenu.Begin;
@@ -137,18 +136,12 @@ internal static class Keypad
                 }
                 var action = index switch
                 {
-                    1 => DeviceFilter("chat", "Timeline", "timeline"),
                     2 => DeviceFilter("linked", "Linked", "linked"),
                     3 => DeviceDrop,
                     4 => DevicePaste,
-                    5 => DeviceCapture,
-                    7 => DeviceFilter("documents", "Documents", "files"),
-                    _ => DeviceFilter("notes", "Notes", "notes")
+                    _ => DeviceCapture
                 };
-                if (!CanOpenDeviceAction(action, data.Grants)) return Locked;
-                if (index != 1 && action.Args is DeviceQuery query && query.filter == data.ActiveFilter)
-                    return action with { Face = action.Face with { Selected = true } };
-                return action;
+                return CanOpenDeviceAction(action, data.Grants) ? action : Locked;
             case Page.Grab:
                 var photo = data.Photos.ElementAtOrDefault(index - 1);
                 return photo != null || index == 1 ? Copy(photo, false) : Blank;
@@ -160,7 +153,7 @@ internal static class Keypad
                     ? new(new(icon, label), "compose.open", new {chat, source, showChat = false}) : Locked;
                 return index switch
                 {
-                    1 => new(person.Portrait, "chats.open", new {chat, mode = "auto"}, Collapse: true),
+                    1 => new(person.Portrait, "chats.open", new {chat, mode = "auto", togglePopup = true}, Collapse: true),
                     2 or 8 when !Has("chatActions") => Locked,
                     2 => new(person.Pinned ? new("unpin", "Unpin") : new("pin", "Pin"),
                         "chatActions.pin", new {chat, pinned = !person.Pinned}),

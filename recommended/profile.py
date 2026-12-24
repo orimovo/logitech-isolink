@@ -10,7 +10,7 @@ DEVICE = 'Loupedeck70'
 PLUGIN = 'MXIsolink'
 PLATFORMS = {'macOS': 'dev.isolink.isolink', 'Windows': 'isolink'}
 HOME = [
-    ('Back', 'Back', 'back'), ('My devices', 'MyDevices', 'devices'), ('Quick grab', 'QuickGrab', 'grab'),
+    ('Isolink', 'Isolink', 'folder'), ('My devices', 'MyDevices', 'devices'), ('Quick grab', 'QuickGrab', 'grab'),
     ('Add file', 'AddFile', 'add'), ('Recent', 'Recent', 'people'), ('Clipboard', 'PasteClipboard', 'paste'),
     ('Files', 'MyFiles', 'files'), ('Photos', 'MyPhotos', 'photos'), ('Capture', 'QuickCapture', 'snip'),
 ]
