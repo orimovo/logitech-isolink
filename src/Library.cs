@@ -7,6 +7,7 @@ namespace Loupedeck.MXIsolinkPlugin;
 internal sealed class Library(ConnectClient client)
 {
     private Dictionary<string, byte[]> pictures = [];
+    private bool supportsFilters = true;
 
     public async Task<Snapshot> ReadAsync(string[] selected, CancellationToken stop)
     {
@@ -80,7 +81,13 @@ internal sealed class Library(ConnectClient client)
                 }
             }
         }
+        string? active = null;
+        if (supportsFilters && grants.Contains("chats"))
+        {
+            try { active = (await client.CallAsync("chats.activeFilter", new {}, stop)).GetString(); }
+            catch (ConnectException e) when (e.Code == "unsupported") { supportsFilters = false; }
+        }
         pictures = next;
-        return new(grants, chats.ToArray(), photos, last);
+        return new(grants, chats.ToArray(), photos, last, active);
     }
 }

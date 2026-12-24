@@ -30,8 +30,8 @@ var recent = At(home, 3).Next!;
 var devices = At(home, 5).Next!;
 var grab = At(home, 7).Next!;
 Assert(At(detail, 0).Next == home && At(At(recent, 7).Next!, 0).Next == recent, "Back preserves parent");
-Assert(At(detail, 4).Method == "compose.open" && Parameters(At(detail, 4), new {chat = "chat-0", source = "drop", showChat = true}), "fixed recipient");
-Assert(Parameters(At(devices, 3), new {target = "myDevices", source = "drop", showChat = true}), "device drop");
+Assert(At(detail, 4).Method == "compose.open" && Parameters(At(detail, 4), new {chat = "chat-0", source = "drop", showChat = false}), "fixed recipient");
+Assert(Parameters(At(devices, 3), new {target = "myDevices", source = "drop", showChat = false}), "device drop");
 var direct = new[] { Keypad.DeviceDrop, Keypad.DevicePaste, Keypad.DeviceFiles, Keypad.DevicePhotos };
 Assert(Parameters(Keypad.DeviceDrop, new {target = "myDevices", source = "drop", showChat = false}), "drop without main window");
 Assert(Parameters(Keypad.DevicePaste, new {target = "myDevices", source = "clipboard", showChat = false}), "clipboard without main window");
@@ -56,7 +56,8 @@ foreach (var view in new[] { home, recent, devices, grab, detail })
         Assert(!limited.Method.Contains('.'), "No RPC without grants");
     }
 }
-Console.WriteLine("Passed layouts, targets, permissions and navigation.");
+ClipboardChecks.Run(full, now);
+Console.WriteLine("Passed layouts, filters, clipboard destinations, permissions and navigation.");
 if (args.Length == 0) return;
 
 // Only a temporary Dart host with a randomly assigned port and an empty
@@ -76,7 +77,7 @@ try
     await using (var client = new ConnectClient(port, path))
     {
         await client.OpenAsync(stop);
-        Assert(grants.SetEquals(client.Grants), "grants");
+        Assert(grants.Append("clipboardSend").ToHashSet().SetEquals(client.Grants), "grants");
         var library = new Library(client);
         var first = await library.ReadAsync([], stop);
         Assert(first.Chats.Length == 3 && first.Chats.Count(c => c.Avatar != null) == 2, "contact list");
@@ -87,9 +88,9 @@ try
         foreach (var b in direct)
             Assert((await client.CallAsync(b.Method, b.Args!, stop)).GetBoolean(), b.Face.Label);
         foreach (var (view, key) in new[] { (home,4), (home, 0), (target,2), (target,3), (target,4), (target,5), (target,6),
-            (target,7), (target,8), (devices,1), (devices,2), (devices,3), (devices,4), (devices,5), (devices,6), (devices,7), (devices,8), (grab,1) })
+            (target,7), (target,8), (devices,1), (devices,2), (devices,3), (devices,4), (devices,5), (devices,7), (devices,8), (grab,1) })
         {
-            var b = Keypad.At(view, key, data, now);
+            var b = Keypad.At(view, key, data with {Grants = grants}, now);
             Assert((await client.CallAsync(b.Method, b.Args ?? new {}, stop)).GetBoolean(), b.Method);
         }
         Assert(!(await client.CallAsync("chats.open", new {chat, mode = "popup"}, stop)).GetBoolean(), "popup disabled");
@@ -102,24 +103,99 @@ try
 
     var identity = File.ReadAllBytes(path);
     if (!OperatingSystem.IsWindows()) Assert(File.GetUnixFileMode(path) == (UnixFileMode.UserWrite | UnixFileMode.UserRead), "token mode");
+    var standalone = new Session(new ConnectClient(port, path), () => {}, () => {}, () => {}, draftFolder: Page.Clipboard);
+    standalone.Start();
+    try
+    {
+        await Until(() => standalone.Face(2).Label == "Devices", "standalone clipboard starts immediately");
+        Assert(standalone.Face(1).Image == null && standalone.Face(3).Icon == "person", "system clipboard stays local");
+        standalone.Press(3, () => {});
+        await Until(() => standalone.Face(8).Label == "Send", "staged draft");
+        await host.StandardInput.WriteLineAsync("deny clipboardSend");
+        await Until(() => standalone.Face(4).Label == "Clipboard" && standalone.Face(7).Icon == "blank", "revocation clears staged target");
+        Assert(standalone.Face(8).Icon == "blank", "no send on revoked grant");
+        await host.StandardInput.WriteLineAsync("allow clipboardSend");
+        await Until(() => standalone.Face(4).Label == "Clipboard" && standalone.Face(7).Icon == "devices", "grant restoration does not read clipboard");
+    }
+    finally { standalone.Stop(); await standalone.Completion.WaitAsync(TimeSpan.FromSeconds(4)); }
+    var captureFolder = new Session(new ConnectClient(port, path), () => {}, () => {}, () => {}, Page.QuickCapture);
+    captureFolder.Start();
+    try
+    {
+        await Until(() => captureFolder.Face(1).Label == "Snippet", "capture folder starts with the region picker");
+        Assert(captureFolder.Face(3).Icon == "person", "capture frequent contact");
+        captureFolder.Press(3, () => {});
+        await Until(() => captureFolder.Face(6).Label == "Retake", "capture preserves picker instead of Paste");
+        Assert(captureFolder.Face(8).Label == "Send", "capture cannot send without confirmation");
+        await host.StandardInput.WriteLineAsync("cancel clipboard");
+        await Until(() => captureFolder.Face(4).Label == "Capture", "capture dismissal restores folder");
+    }
+    finally { captureFolder.Stop(); await captureFolder.Completion.WaitAsync(TimeSpan.FromSeconds(4)); }
     var session = new Session(new ConnectClient(port, path), () => {}, () => {}, () => throw new Exception("unexpected capture"));
     session.Start();
     try
     {
         await Until(() => session.Face(0).Icon == "person", "contact tiles ready");
         Assert(File.ReadAllBytes(path).SequenceEqual(identity), "pairing reused");
+        const int timeline = 2 * Keypad.PageSize;
+        Assert(session.Face(timeline + 6).Label == "Filter", "devices filter entry");
+        session.Press(timeline + 6, () => {});
+        Assert(session.Face(timeline + 2).Label == "Photos", "filter grid");
+        session.Press(timeline + 2, () => {});
+        await Until(() => session.Face(timeline + 2).Selected && ActiveFilter.Current == "photos", "active photo filter");
+        await host.StandardInput.WriteLineAsync("filter videos");
+        await Until(() => session.Face(timeline + 5).Selected && !session.Face(timeline + 2).Selected &&
+            ActiveFilter.Current == "videos", "desktop selection updates keypad");
+        Assert(session.Face(timeline + 0).Label == "Back", "filter back");
+        session.Press(timeline, () => {});
+        Assert(session.Face(timeline + 6).Detail == "Videos", "active filter label remains visible");
         session.Press(0, () => {});
         Assert(session.Face(4).Label == "Add file", "drop key appears immediately");
         session.Press(4, () => {});
         await Until(() => session.Face(4).Label == "Opened", "drop window opens after a rapid second tap");
         await Until(() => session.Face(7).Icon == "last", "per-chat copy last");
         session.Press(7, () => {});
-        await Until(() => session.Face(7).Label == "Copied", "green feedback");
+        await Until(() => session.Face(2).Label == "Devices", "copy opens destination menu");
+        Assert(session.Face(1).Image != null && session.Face(3).Icon == "person", "known photo and frequent contacts");
+        Assert(session.Face(0).Label == "Back", "clipboard back key");
+        session.Press(0, () => {});
+        await Until(() => session.Face(5).Label == "Clipboard", "back to contact");
+        var recipient = session.Face(1).Label;
+        session.Press(5, () => {});
+        await Until(() => session.Face(8).Label == "Send", "contact review");
+        Assert(session.Face(1).Label == recipient && session.Face(3).Label == "Cancel", "recipient and cancel");
+        Assert(session.Face(7).Label == "Add note", "review note action");
+        session.Press(7, () => {});
+        await Until(() => session.Face(7).Selected, "focus caption");
+        Assert(session.Face(6).Label == "Paste again", "paste clipboard again");
+        session.Press(6, () => {});
+        await Until(() => !session.Face(7).Selected, "paste resets edit state");
+        await host.StandardInput.WriteLineAsync("cancel clipboard");
+        await Until(() => session.Face(4).Label == "Add file", "desktop cancellation disarms keypad send");
+        Assert(session.Face(6).Label == "Capture", "capture available");
+        session.Press(6, () => {});
+        await Until(() => session.Face(6).Label == "Retake", "capture draft opened");
+        Assert(session.Face(7).Label == "Add note", "capture note");
+        session.Press(7, () => {});
+        await Until(() => session.Face(7).Selected, "capture caption focused");
+        session.Face(6);
+        session.Press(6, () => {});
+        await Until(() => !session.Face(7).Selected, "retake resets edit state");
+        session.Face(3);
+        session.Press(3, () => {});
+        await Until(() => session.Face(4).Label == "Add file", "capture cancelled");
         Assert(session.Face(0).Label == "Back", "details back key");
         session.Press(0, () => {});
         Assert(session.Face(0).Icon == "person", "back to Home");
         const int firstPhoto = 3 * Keypad.PageSize + 1;
         Assert(session.Face(firstPhoto).Image != null, "Quick grab thumbnail");
+        session.Press(firstPhoto, () => {});
+        await Until(() => session.Face(firstPhoto + 2).Icon == "person", "quick grab contacts");
+        session.Press(firstPhoto + 2, () => {});
+        await Until(() => session.Face(firstPhoto + 7).Label == "Send", "quick grab review");
+        session.Press(firstPhoto + 7, () => {});
+        session.Press(firstPhoto + 7, () => {});
+        await Until(() => session.Face(firstPhoto + 3).Label == "Sent", "single-use confirmed send");
         await host.StandardInput.WriteLineAsync("deny media");
         await Until(() => session.Face(firstPhoto).Icon == "lock" && session.Face(0).Icon == "person",
             "revoking media clears photos and leaves chats available");
@@ -133,7 +209,8 @@ try
         await Until(() => session.Face(4).Label == "Offline" && session.Face(firstPhoto).Image == null, "disconnect clears pictures");
     }
     finally { session.Stop(); await session.Completion.WaitAsync(TimeSpan.FromSeconds(4)); }
-    Console.WriteLine("Passed Dart Connect interoperability, media, composition, actions, token reuse, revocation and disconnect.");
+    Assert(ActiveFilter.Current == null, "disconnect clears filter check");
+    Console.WriteLine("Passed Dart interoperability, active filters, paste, capture, media, revocation and disconnect.");
 }
 finally
 {

@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "filters": ["timeline", "files", "photos", "notes", "videos", "audio", "links", "archives"],
+  "views": {
+    "chat": {
+      "t": "Row",
+      "p": { "gap": 0 },
+      "c": ["voice", "video", "more"]
+    },
+    "timeline": {
+      "t": "Stack",
+      "p": { "gap": 9 },
+      "c": ["heading", "filters", "items"]
+    },
+    "draft": {
+      "t": "Stack",
+      "p": { "gap": 14 },
+      "c": ["recipient", "preview", "attachments", "devices", "note", "privacy", "error", "busy"]
+    },
+    "clipboard": {
+      "t": "Stack",
+      "p": { "gap": 14 },
+      "c": ["recipient", "preview", "note", "error"]
+    }
+  }
+}

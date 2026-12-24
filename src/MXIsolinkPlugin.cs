@@ -38,9 +38,22 @@ public sealed class QuickGrab : IsolinkFolder
     public QuickGrab() : base(Page.Grab, "Quick grab", "grab") { }
 }
 
+// A folder, so the next press can choose a destination. DeviceClipboard
+// remains available for existing one-key My devices review assignments.
+public sealed class PasteClipboard : IsolinkFolder
+{
+    public PasteClipboard() : base(Page.Clipboard, "Clipboard", "paste") { }
+}
+
+public sealed class QuickCapture : IsolinkFolder
+{
+    public QuickCapture() : base(Page.QuickCapture, "Capture", "snip") { }
+}
+
 public abstract class IsolinkFolder : PluginDynamicFolder
 {
     private readonly int first;
+    private readonly Page? draftFolder;
     private readonly string[] keys;
     private readonly Tile cover;
     private Session? active;
@@ -48,7 +61,8 @@ public abstract class IsolinkFolder : PluginDynamicFolder
 
     private protected IsolinkFolder(Page page, string title, string icon)
     {
-        first = (int)page * Keypad.PageSize;
+        draftFolder = page is Page.Clipboard or Page.QuickCapture ? page : null;
+        first = draftFolder != null ? 0 : (int)page * Keypad.PageSize;
         int count = (page == Page.Home ? Keypad.PageCount : 1) * Keypad.PageSize;
         keys = Enumerable.Range(first, count).Select(i => i.ToString(CultureInfo.InvariantCulture)).ToArray();
         cover = new(icon, title);
@@ -70,7 +84,7 @@ public abstract class IsolinkFolder : PluginDynamicFolder
     public override bool Activate()
     {
         lock (held) held.Clear();
-        var session = new Session(new ConnectClient(), RefreshKeys, CloseFolder, Capture);
+        var session = new Session(new ConnectClient(), RefreshKeys, CloseFolder, Capture, draftFolder);
         Interlocked.Exchange(ref active, session)?.Stop();
         RefreshKeys();
         session.Start();
@@ -134,7 +148,7 @@ public abstract class IsolinkFolder : PluginDynamicFolder
 
     // Standalone Home shortcut. Contact and My devices captures go through
     // compose.open instead, so they start a reviewable Isolink draft.
-    private static void Capture()
+    internal static void Capture()
     {
         if (OperatingSystem.IsMacOS())
         {

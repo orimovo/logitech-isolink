@@ -34,10 +34,23 @@ public abstract class DeviceCommand : PluginDynamicCommand
     {
         this.action = action;
         face = action.Face;
+        if (action.Args is DeviceQuery) ActiveFilter.Changed += Redraw;
+    }
+
+    private void Redraw()
+    {
+        if (!IsInitialized || lifetime.IsCancellationRequested) return;
+        try { ActionImageChanged(); }
+        catch (ObjectDisposedException) { }
     }
 
     protected override BitmapImage GetCommandImage(string parameter, PluginImageSize size)
-        => KeyArt.Draw(face, size);
+    {
+        var current = face;
+        if (current == action.Face && action.Args is DeviceQuery query && query.filter == ActiveFilter.Current)
+            current = current with {Selected = true};
+        return KeyArt.Draw(current, size);
+    }
 
     protected override void RunCommand(string parameter)
     {
@@ -46,6 +59,7 @@ public abstract class DeviceCommand : PluginDynamicCommand
 
     protected override bool OnUnload()
     {
+        ActiveFilter.Changed -= Redraw;
         lifetime.Cancel();
         return true;
     }
@@ -53,12 +67,12 @@ public abstract class DeviceCommand : PluginDynamicCommand
     private async Task OpenAsync()
     {
         var stop = lifetime.Token;
+        bool watching = false;
         void Show(Tile tile)
         {
             if (stop.IsCancellationRequested) return;
             face = tile;
-            try { ActionImageChanged(); }
-            catch (ObjectDisposedException) { }
+            Redraw();
         }
         try
         {
@@ -66,17 +80,32 @@ public abstract class DeviceCommand : PluginDynamicCommand
             await using var client = new ConnectClient();
             await client.OpenAsync(stop);
             if (!Keypad.CanOpenDeviceAction(action, client.Grants)) Show(Keypad.Locked.Face);
-            else if ((await client.CallAsync(action.Method, action.Args!, stop)).GetBoolean())
-                Show(new("check", "Opened"));
-            else Show(new("error", "Try again"));
+            else if (!(await client.CallAsync(action.Method, action.Args!, stop)).GetBoolean())
+                Show(new("error", "Try again"));
+            else if (action.Args is DeviceQuery)
+            {
+                try
+                {
+                    await client.CallAsync("chats.activeFilter", new {}, stop);
+                    Show(action.Face);
+                    watching = true;
+                    Interlocked.Exchange(ref busy, 0);
+                    await ActiveFilter.WatchAsync(client, stop);
+                }
+                catch (ConnectException e) when (e.Code == "unsupported") { Show(new("check", "Opened")); }
+            }
+            else Show(new("check", "Opened"));
         }
         catch (ConnectException) { Show(Keypad.Locked.Face); }
         catch (Exception) { Show(new("error", "Offline")); }
         finally
         {
-            await Task.Delay(1400);
-            Show(action.Face);
-            Interlocked.Exchange(ref busy, 0);
+            if (!watching)
+            {
+                await Task.Delay(1400);
+                Show(action.Face);
+                Interlocked.Exchange(ref busy, 0);
+            }
         }
     }
 }

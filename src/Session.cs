@@ -4,7 +4,7 @@ namespace Loupedeck.MXIsolinkPlugin;
 
 // Serialize network work off the Logi callback thread. On revocation the
 // reader clears all faces immediately, invalidating outstanding UI work.
-internal sealed class Session(ConnectClient client, Action redraw, Action exit, Action capture)
+internal sealed class Session(ConnectClient client, Action redraw, Action exit, Action capture, Page? draftFolder = null)
 {
     private readonly object gate = new();
     private readonly CancellationTokenSource lifetime = new();
@@ -19,6 +19,11 @@ internal sealed class Session(ConnectClient client, Action redraw, Action exit, 
     private Task opening = Task.CompletedTask;
     private string status = "Connecting";
     private Task? worker;
+    private ClipboardMenu? menu;
+    private int menuPage;
+    private string? lastClosed;
+    private Button Begin => draftFolder == Page.QuickCapture ? ClipboardMenu.Capture : ClipboardMenu.Begin;
+    private Button Manual => draftFolder == Page.QuickCapture ? Keypad.DeviceCapture : Keypad.DevicePaste;
 
     public void Start() => worker = Task.Run(RunAsync);
 
@@ -38,6 +43,7 @@ internal sealed class Session(ConnectClient client, Action redraw, Action exit, 
             opening = Task.CompletedTask;
             busy = false;
             library = new(client);
+            menu = null;
             data = null;
             Array.Clear(painted);
             receipts.Clear();
@@ -45,6 +51,27 @@ internal sealed class Session(ConnectClient client, Action redraw, Action exit, 
             for (int i = 0; i < views.Length; i++) views[i] = Keypad.Root(i);
         }
         redraw();
+    }
+
+    // The desktop may cancel, confirm or time out a draft between presses.
+    private void ClipboardClosed(string draft)
+    {
+        lock (gate)
+        {
+            lastClosed = draft;
+            if (menu?.Draft != draft) return;
+            SetMenu(null);
+        }
+        redraw();
+    }
+
+    private void SetMenu(ClipboardMenu? next, int page = 0)
+    {
+        if (menu != null) Array.Clear(painted, menuPage * Keypad.PageSize, Keypad.PageSize);
+        if (next != null) Array.Clear(painted, page * Keypad.PageSize, Keypad.PageSize);
+        menuPage = page;
+        menu = next;
+        receipts.Clear();
     }
 
     private void Changed(string name)
@@ -64,6 +91,8 @@ internal sealed class Session(ConnectClient client, Action redraw, Action exit, 
         {
             await client.OpenAsync(stop);
             client.Changed += Changed;
+            client.ClipboardClosed += ClipboardClosed;
+            bool autoPaste = draftFolder != null;
             refresh.Writer.TryWrite(true);
             while (!stop.IsCancellationRequested)
             {
@@ -84,7 +113,10 @@ internal sealed class Session(ConnectClient client, Action redraw, Action exit, 
                 }
                 try
                 {
-                    var snapshot = await source.ReadAsync(selected, stop);
+                    var snapshot = draftFolder != null
+                        ? new Snapshot(client.Grants, [], [], new Dictionary<string, Photo?>())
+                        : await source.ReadAsync(selected, stop);
+                    bool startPaste = false;
                     lock (gate)
                     {
                         if (generation != version || stop.IsCancellationRequested || !ReferenceEquals(snapshot.Grants, client.Grants)) continue;
@@ -94,6 +126,13 @@ internal sealed class Session(ConnectClient client, Action redraw, Action exit, 
                             data = null;
                         }
                         else data = snapshot;
+                        if (autoPaste && snapshot.Grants.Contains("compose")) startPaste = busy = true;
+                        autoPaste = false;
+                    }
+                    if (startPaste)
+                    {
+                        var action = ClipboardMenu.Allowed(snapshot.Grants) ? Begin : Manual;
+                        await ExecuteAsync(action, 4, version);
                     }
                     redraw();
                 }
@@ -113,6 +152,7 @@ internal sealed class Session(ConnectClient client, Action redraw, Action exit, 
         finally
         {
             client.Changed -= Changed;
+            client.ClipboardClosed -= ClipboardClosed;
             await client.DisposeAsync();
         }
     }
@@ -120,8 +160,22 @@ internal sealed class Session(ConnectClient client, Action redraw, Action exit, 
     private Button Current(int key)
     {
         var index = key % Keypad.PageSize;
-        return data == null ? Keypad.Status(index, status)
-            : Keypad.At(views[key / Keypad.PageSize], index, data, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+        if (data == null) return Keypad.Status(index, status);
+        if (menu != null && key / Keypad.PageSize == menuPage) return menu.At(index);
+        if (draftFolder != null)
+        {
+            return index switch
+            {
+                0 => Keypad.Exit,
+                4 when busy => new(new("clip", "Opening")),
+                4 when ClipboardMenu.Allowed(data.Grants) => Begin,
+                4 when data.Grants.Contains("compose") => Manual,
+                4 => Keypad.Locked,
+                7 when ClipboardMenu.Allowed(data.Grants) => Manual with {Face = new("devices", "Save draft")},
+                _ => Keypad.Blank
+            };
+        }
+        return Keypad.At(views[key / Keypad.PageSize], index, data, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
     }
 
     public Tile Face(int key)
@@ -131,7 +185,11 @@ internal sealed class Session(ConnectClient client, Action redraw, Action exit, 
             var button = Current(key);
             painted[key] = button;
             if (receipts.TryGetValue(key, out var receipt) && receipt.Until > Environment.TickCount64
-                && receipt.Button == button) return receipt.Face;
+                && receipt.Button == button)
+            {
+                painted[key] = null;
+                return receipt.Face;
+            }
             return button.Face;
         }
     }
@@ -178,15 +236,89 @@ internal sealed class Session(ConnectClient client, Action redraw, Action exit, 
         }
     }
 
+    private async Task BeginPasteAsync(PasteSource source, byte[]? image, int page, int version)
+    {
+        var stop = lifetime.Token;
+        Snapshot snapshot;
+        lock (gate)
+        {
+            if (generation != version || data == null || !ClipboardMenu.Allowed(data.Grants)) return;
+            SetMenu(null);
+            snapshot = data;
+        }
+        var result = await client.CallAsync("clipboardSend.begin", source, stop);
+        var draft = result.GetProperty("draft").GetString()!;
+        try
+        {
+            var next = await ClipboardMenu.ReadAsync(client, result, snapshot, image, source.source == "capture", stop);
+            if (source.chat != null)
+            {
+                var step = next.Plan(new PasteAction(next, "chat", source.chat));
+                if (!(await client.CallAsync(step.Method!, step.Args!, stop)).GetBoolean()) throw new InvalidDataException();
+                next = step.Next!;
+            }
+            lock (gate)
+            {
+                if (generation != version || stop.IsCancellationRequested || lastClosed == draft) return;
+                SetMenu(next, page);
+            }
+        }
+        catch
+        {
+            await CancelAsync(draft);
+            throw;
+        }
+    }
+
+    private async Task CancelAsync(string draft)
+    {
+        try { await client.CallAsync("clipboardSend.cancel", new {draft}, lifetime.Token); }
+        catch (Exception) { /* The draft may already have closed or expired. */ }
+    }
+
+    private async Task<bool> PasteAsync(PasteAction action, int page)
+    {
+        var step = action.Source.Plan(action);
+        bool ok = false, restored = false;
+        try
+        {
+            ok = step.Method == null || (await client.CallAsync(step.Method, step.Args!, lifetime.Token)).GetBoolean();
+            // Cancelling a new rectangle or pasting an empty clipboard
+            // leaves the same recipient and original draft open on desktop.
+            restored = !ok && action.Key is "paste" or "retake";
+            return ok;
+        }
+        finally
+        {
+            // A failed selection must disarm the old Send, even if its key
+            // was already painted. Closing the folder also closes its session.
+            lock (gate)
+                if (ReferenceEquals(menu, action.Source) && !restored) SetMenu(ok ? step.Next : null, page);
+            if (!ok && !restored && step.Method is not ("clipboardSend.send" or "clipboardSend.cancel")) await CancelAsync(action.Source.Draft);
+        }
+    }
+
     private async Task ExecuteAsync(Button button, int key, int version)
     {
         bool ok = false;
+        int page = key / Keypad.PageSize;
         var stop = lifetime.Token;
         try
         {
             lock (gate) { if (generation != version || stop.IsCancellationRequested) return; }
-            if (button.Method == "capture") { capture(); ok = true; }
-            else ok = (await client.CallAsync(button.Method, button.Args ?? new {}, stop)).GetBoolean();
+            if (button.Args is PasteAction paste) ok = await PasteAsync(paste, page);
+            else if (button.Args is PasteSource source)
+            {
+                await BeginPasteAsync(source, null, page, version);
+                ok = true;
+            }
+            else if (button.Method == "capture") { capture(); ok = true; }
+            else
+            {
+                ok = (await client.CallAsync(button.Method, button.Args ?? new {}, stop)).GetBoolean();
+                if (ok && button.Args is PhotoQuery photo && ClipboardMenu.Allowed(client.Grants))
+                    await BeginPasteAsync(new PasteSource(photo: photo.id), button.Face.Image, page, version);
+            }
         }
         catch (Exception) { /* The key shows the failure without logging personal data. */ }
         finally
@@ -195,24 +327,28 @@ internal sealed class Session(ConnectClient client, Action redraw, Action exit, 
                 if (generation == version && button.Next == null) busy = false;
         }
 
-        bool feedback = !ok || button.Method is "media.copy" or "compose.open";
+        bool feedback;
         lock (gate)
         {
             if (generation != version || stop.IsCancellationRequested ||
-                (button.Next != null && views[key / Keypad.PageSize] != button.Next)) return;
+                (button.Next != null && views[page] != button.Next)) return;
+            bool copied = button.Method == "media.copy" && menu == null;
+            bool sent = button.Args is PasteAction { Key: "send" };
+            feedback = !ok || copied || sent || button.Method == "compose.open";
             if (feedback)
             {
                 // For a failed open the contact controls are already visible.
-                int slot = button.Next != null ? key - (key % Keypad.PageSize) + 3 : key;
-                var face = ok ? new Tile("check", button.Method == "media.copy" ? "Copied" : "Opened")
-                    : new Tile("error", "Try again");
-                receipts[slot] = (button.Next == null ? button : Current(slot), face, Environment.TickCount64 + 1400);
+                int slot = button.Next != null ? page * Keypad.PageSize + 3 : key;
+                if (button.Args is PasteAction) slot = page * Keypad.PageSize + 4;
+                var face = ok ? new Tile("check", sent ? "Sent" : copied ? "Copied" : "Opened")
+                    : new Tile("error", button.Args is PasteSource ? "No draft" : "Try again");
+                receipts[slot] = (Current(slot), face, Environment.TickCount64 + 1400);
             }
         }
         refresh.Writer.TryWrite(true);
+        if (feedback || button.Args is PasteAction or PasteSource or PhotoQuery) redraw();
         if (feedback)
         {
-            redraw();
             await Task.Delay(1450);
             if (!stop.IsCancellationRequested) redraw();
         }

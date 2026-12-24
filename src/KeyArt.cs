@@ -30,7 +30,7 @@ internal static class KeyArt
     {
         using var b = new BitmapBuilder(size);
         int w = b.Width, h = b.Height;
-        b.Clear(tile.Selected ? 0xff0b2c50u : Background);
+        b.Clear(tile.Selected ? 0xff0b2f33u : tile.Icon == "send" ? tile.Disabled ? 0xff303c4fu : 0xff086fe7u : Background);
         var label = tile.Label.ReplaceLineEndings(" ").Trim();
         if (tile.Icon == "blank" && label.Length == 0) return b.ToImage();
 
@@ -59,6 +59,22 @@ internal static class KeyArt
             DrawIcon(b, tile);
         }
 
+        // These are command keys inside a page. Logitech supplies the
+        // white folder tab only on a real folder cover.
+        if (tile.Icon == "filter" || tile.Icon == "devices" && tile.Label == "Devices")
+            b.FillRectangle(w * 32 / 100, 0, w * 36 / 100, Math.Max(2, h / 15), BitmapColor.White);
+        if (tile.Detail is { } detail)
+        {
+            b.DrawText(label, 0, h * 55 / 100, w, h / 5, Caption, fontSize: w * 17 / 100);
+            b.DrawText(detail, 0, h * 77 / 100, w, h / 5, Mint, fontSize: w * (detail.Length > 8 ? 13 : 15) / 100);
+            return b.ToImage();
+        }
+        if (tile.Disabled && tile.Icon != "send")
+        {
+            b.DrawText(label, 0, h * 56 / 100, w, h / 5, Caption, fontSize: w * 14 / 100);
+            b.DrawText("Offline", 0, h * 77 / 100, w, h / 5, BitmapColor.FromRgb(0x98a5bc), fontSize: w * 13 / 100);
+            return b.ToImage();
+        }
         if (label.Length > 0)
         {
             var text = new StringInfo(label);
@@ -67,19 +83,31 @@ internal static class KeyArt
             b.DrawText(label, 0, h * 69 / 100, w, h * 27 / 100, Caption, fontSize: w * scale / 144);
         }
         if (tile.Selected)
-            b.FillRectangle(w / 4, h - h / 24, w / 2, Math.Max(1, h / 24), Blue);
+        {
+            int line = Math.Max(2, w / 40);
+            b.FillRectangle(0, 0, w, line, Mint);
+            b.FillRectangle(0, h - line, w, line, Mint);
+            b.FillRectangle(0, 0, line, h, Mint);
+            b.FillRectangle(w - line, 0, line, h, Mint);
+            int side = w / 4, x = w - side - w / 19, y = h / 17;
+            b.FillCircle(x + side / 2f, y + side / 2f, side / 2f, Mint);
+            b.DrawImage(Icon("tick"), x, y, side, side, BitmapRotation.None);
+        }
         return b.ToImage();
     }
 
     private static string? Face(string icon, string label) => (icon, label) switch
     {
+        ("snip", "Capture") or ("paste", "Clipboard") or ("reset", "Reset") or ("select", "Select all") or ("cancel", "Cancel") => icon,
+        ("again", "Paste again") or ("edit", "Add note") => icon,
         ("grab", "Photos") => "photos",
         ("chat", "Timeline") => "timeline",
         ("last", "Copy last") => "photo",
         ("app" or "folder", "Isolink") or ("people", "Recent") or ("devices", "My devices") or
         ("grab", "Quick grab") or ("add", "Add file") or ("clip", "Clipboard") or ("note", "Notes") or
         ("check", "Copied") or ("lock", "Access") or ("error", "Try again") or ("open", "Open app") => icon,
-        ("back" or "capture" or "chat" or "exit" or "files" or "linked" or "mute" or
+        ("documents" or "all" or "notes" or "photos" or "videos" or "audio" or "links" or "archives" or
+         "preview" or "retake" or "back" or "capture" or "chat" or "exit" or "files" or "linked" or "mute" or
          "pin" or "retry" or "unmute" or "unpin", _) when icon.Equals(label, StringComparison.OrdinalIgnoreCase) => icon,
         _ => null
     };
@@ -89,9 +117,18 @@ internal static class KeyArt
         int w = b.Width, h = b.Height;
         if (tile.Icon == "last" && Picture(b, tile.Image, w / 6, h / 10, w * 2 / 3, h * 55 / 100)) return;
         bool folder = tile.Icon == "folder" || tile.Label is "Recent" or "Quick grab" or "My devices";
-        int side = Math.Min(w, h) * (folder ? 48 : 53) / 100;
-        var icon = tile.Icon == "last" ? "photo" : tile.Icon;
-        b.DrawImage(Icon(icon), (w - side) / 2, h * (folder ? 17 : 11) / 100, side, side, BitmapRotation.None);
+        bool device = tile.Icon is "laptop" or "phone" or "tablet" or "desktop";
+        int side = Math.Min(w, h) * (tile.Detail != null ? 37 : tile.Disabled ? 41 : folder || tile.Selected ? 48 : 53) / 100;
+        var icon = tile.Icon switch
+        {
+            "last" => "photo",
+            "grab" when tile.Label == "Photos" => "photos",
+            "chat" when tile.Label == "Timeline" => "timeline",
+            _ when device && tile.Disabled => tile.Icon + "-off",
+            _ when device && tile.Selected => tile.Icon + "-on",
+            _ => tile.Icon
+        };
+        b.DrawImage(Icon(icon), (w - side) / 2, h * (folder || tile.Selected || tile.Detail != null ? 17 : 11) / 100, side, side, BitmapRotation.None);
     }
 
     private static void Portrait(BitmapBuilder b, Tile tile, string label)
