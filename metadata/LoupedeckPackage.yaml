@@ -1,9 +1,9 @@
 type: plugin4
 name: MXIsolink
 displayName: Isolink Connect
-version: 0.2.3
+version: 0.2.4
 author: Orimovo
-description: Open chats, find files and share clipboard items from your MX Creative Keypad with Isolink desktop 0.26.78 or later.
+description: Open chats, find files and share clipboard items from your MX Creative Keypad with Isolink desktop 0.26.79 or later.
 pluginFileName: MXIsolinkPlugin.dll
 pluginFolderMac: .
 pluginFolderWin: .

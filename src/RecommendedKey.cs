@@ -96,13 +96,16 @@ public sealed class RecommendedKey : PluginDynamicCommand
         Plugin.ExecuteGenericAction(GenericActionNames.FirstTouchPage, string.Empty, 0);
     }
 
+    private void StepPage(bool forward) =>
+        Plugin.ExecuteGenericAction(forward ? GenericActionNames.NextTouchPage : GenericActionNames.PreviousTouchPage, string.Empty, 0);
+
     private void Start(Session? previous)
     {
         lock (gate)
         {
             if (unloaded || active != previous) return;
             timeout?.Dispose();
-            active = new Session(new ConnectClient(), Redraw, ReturnHome, IsolinkFolder.Capture);
+            active = new Session(new ConnectClient(), Redraw, ReturnHome, IsolinkFolder.Capture, stepPage: StepPage);
             timeout = new Timer(_ => Hide(ifIdle: true), null, Idle, Timeout.InfiniteTimeSpan);
             active.Start();
         }
@@ -156,8 +159,8 @@ public sealed class RecommendedKey : PluginDynamicCommand
     }
 }
 
-// On the application profile's first page, return to the general keypad
-// without closing Isolink or emulating a keyboard shortcut.
+// Keep the standalone Back action for custom assignments. The recommended
+// application profile has no parent on Home, so it uses the folder there.
 public sealed class Back : PluginDynamicCommand
 {
     public Back() : base("Back", "Return to the general keypad", "Isolink") { }

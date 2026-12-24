@@ -39,7 +39,7 @@ internal static class KeyArt
 
         // Fixed keys carry their caption in the artwork, so their font and
         // baseline match the rest of Dev Desk even on a different host OS.
-        if (!deviceOn && tile.Image == null && Face(tile.Icon, label) is string face)
+        if (!deviceOn && tile.Image == null && tile.Detail == null && Face(tile.Icon, label) is string face)
         {
             b.DrawImage(Icon("face-" + face), 0, 0, w, h, BitmapRotation.None);
             if (tile.Selected) CheckBadge(b);
@@ -65,7 +65,7 @@ internal static class KeyArt
 
         // These are command keys inside a page. Logitech supplies the
         // white folder tab only on a real folder cover.
-        if (tile.Icon == "filter" || tile.Icon == "devices" && tile.Label == "Devices")
+        if (tile.Icon == "devices" && tile.Label == "Devices")
             b.FillRectangle(w * 32 / 100, 0, w * 36 / 100, Math.Max(2, h / 15), BitmapColor.White);
         if (tile.Detail is { } detail)
         {
@@ -73,6 +73,8 @@ internal static class KeyArt
             b.DrawText(detail, 0, h * 77 / 100, w, h / 5, Mint, fontSize: w * (detail.Length > 8 ? 13 : 15) / 100);
             return b.ToImage();
         }
+        var text = new StringInfo(label);
+        if (text.LengthInTextElements > 11) label = text.SubstringByTextElements(0, 9) + "…";
         if (tile.Disabled && tile.Icon != "send")
         {
             b.DrawText(label, 0, h * 56 / 100, w, h / 5, Caption, fontSize: w * 14 / 100);
@@ -81,8 +83,6 @@ internal static class KeyArt
         }
         if (label.Length > 0)
         {
-            var text = new StringInfo(label);
-            if (text.LengthInTextElements > 11) label = text.SubstringByTextElements(0, 9) + "…";
             int scale = text.LengthInTextElements switch { <= 6 => 27, <= 8 => 25, 9 => 23, _ => 21 };
             b.DrawText(label, 0, h * 69 / 100, w, h * 27 / 100, Caption, fontSize: w * scale / 144);
         }

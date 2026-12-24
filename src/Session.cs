@@ -4,7 +4,8 @@ namespace Loupedeck.MXIsolinkPlugin;
 
 // Serialize network work off the Logi callback thread. On revocation the
 // reader clears all faces immediately, invalidating outstanding UI work.
-internal sealed class Session(ConnectClient client, Action redraw, Action exit, Action capture, Page? draftFolder = null)
+internal sealed class Session(ConnectClient client, Action redraw, Action exit, Action capture, Page? draftFolder = null,
+    Action<bool>? stepPage = null)
 {
     private readonly object gate = new();
     private readonly CancellationTokenSource lifetime = new();
@@ -15,6 +16,7 @@ internal sealed class Session(ConnectClient client, Action redraw, Action exit, 
     private Snapshot? data;
     private Library library = new(client);
     private int generation;
+    private int offset;
     private bool busy;
     private Task opening = Task.CompletedTask;
     private string status = "Connecting";
@@ -40,6 +42,7 @@ internal sealed class Session(ConnectClient client, Action redraw, Action exit, 
         lock (gate)
         {
             generation++;
+            offset = 0;
             opening = Task.CompletedTask;
             busy = false;
             library = new(client);
@@ -180,10 +183,36 @@ internal sealed class Session(ConnectClient client, Action redraw, Action exit, 
         return Keypad.At(views[key / Keypad.PageSize], index, data, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
     }
 
+    // Folder commands are fixed in groups of nine. Align their order with
+    // the destination of a shortcut, so Next never repeats that page.
+    // The draft page stays put. Native profile pages use the actual arrows.
+    private int LogicalKey(int key) => key >= Keypad.DraftStart ? key : (key + offset) % Keypad.DraftStart;
+
+    private bool? Navigate(int page, View next)
+    {
+        int target = (int)next.Page < Keypad.PageCount ? (int)next.Page : page;
+        bool? step = null;
+        if (target != page)
+        {
+            if (views[page].Parent == next) views[page] = Keypad.Root(page);
+            if (stepPage != null)
+                step = target > page; // My devices and Quick grab are adjacent.
+            else
+                offset = (offset + (target - page) * Keypad.PageSize + Keypad.DraftStart) % Keypad.DraftStart;
+            Array.Clear(painted);
+        }
+        else Array.Clear(painted, page * Keypad.PageSize, Keypad.PageSize);
+        views[target] = next;
+        receipts.Clear();
+        refresh.Writer.TryWrite(true);
+        return step;
+    }
+
     public Tile Face(int key)
     {
         lock (gate)
         {
+            key = LogicalKey(key);
             var button = Current(key);
             painted[key] = button;
             if (receipts.TryGetValue(key, out var receipt) && receipt.Until > Environment.TickCount64
@@ -199,25 +228,21 @@ internal sealed class Session(ConnectClient client, Action redraw, Action exit, 
     public void Press(int key, Action retry)
     {
         Button button;
+        bool? step = null;
         lock (gate)
         {
+            key = LogicalKey(key);
             if (lifetime.IsCancellationRequested || busy) return;
             // Reject a press between a reorder and the matching redraw.
             // Never substitute a newer recipient or photo for the visible one.
             if (painted[key] is not Button shown || !shown.SameTarget(Current(key))) return;
             button = shown;
             if (!opening.IsCompleted && button.Method == "chats.open") return;
-            if (button.Next != null)
-            {
-                views[key / Keypad.PageSize] = button.Next;
-                Array.Clear(painted, key - key % Keypad.PageSize, Keypad.PageSize);
-                receipts.Clear();
-                refresh.Writer.TryWrite(true);
-            }
+            if (button.Next != null) step = Navigate(key / Keypad.PageSize, button.Next);
             if (button.Method is not ("" or "retry" or "leave"))
             {
-                // A tap on Add file can arrive while the contact popup is
-                // still starting. Keep the tapped destination and wait for it.
+                // A filter press can arrive as the timeline is opening.
+                // Keep the selected filter and apply it after the open.
                 int version = generation;
                 var previous = opening;
                 var action = Task.Run(async () =>
@@ -229,6 +254,7 @@ internal sealed class Session(ConnectClient client, Action redraw, Action exit, 
                 else busy = true;
             }
         }
+        if (step.HasValue) stepPage!(step.Value);
         if (button.Next != null) redraw();
         switch (button.Method)
         {
@@ -334,8 +360,7 @@ internal sealed class Session(ConnectClient client, Action redraw, Action exit, 
         {
             if (generation != version || stop.IsCancellationRequested ||
                 (button.Next != null && views[page] != button.Next)) return;
-            // Return to the originating list only after Isolink accepted
-            // the open. A failed open keeps the contact controls available.
+            // A failed toggle keeps the contact controls available.
             if (ok && button.Collapse && views[page].Parent is { } parent)
             {
                 views[page] = parent;
